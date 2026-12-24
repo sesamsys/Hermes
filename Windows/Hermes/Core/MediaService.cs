@@ -116,6 +116,12 @@ public sealed class MediaService(HermesCore core)
         return image;
     }
 
+    /// <summary>
+    /// A picture file at full size for the viewer, but no wider than <paramref name="maxWidth"/>
+    /// pixels (a phone photo decoded at 12,000 pixels would take hundreds of megabytes). Not cached.
+    /// </summary>
+    public static Task<ImageSource?> FullPicture(string path, int maxWidth) => FromFile(path, maxWidth);
+
     /// <summary>The downloaded file is a video, though it's labelled a GIF (Messenger sends many GIFs as MP4s).</summary>
     public static bool IsVideoFile(string path) =>
         Path.GetExtension(path).ToLowerInvariant() is ".mp4" or ".mov" or ".m4v" or ".webm";

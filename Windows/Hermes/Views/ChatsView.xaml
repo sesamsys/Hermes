@@ -36,15 +36,9 @@
 
         <!-- An attachment (AttachmentView on macOS): a picture, or a pill with an icon. Click opens it. -->
         <DataTemplate x:Key="AttachmentTemplate" x:DataType="vm:AttachmentItem">
+            <!-- Right-click goes to the message's menu (reactions too), which adds Open, Save As… and Show in Folder. -->
             <Grid Background="Transparent" Tapped="Attachment_Tapped" DataContextChanged="Attachment_DataContextChanged"
                   ToolTipService.ToolTip="{x:Bind Title}">
-                <Grid.ContextFlyout>
-                    <MenuFlyout>
-                        <MenuFlyoutItem Text="Open" Tag="{x:Bind}" Click="AttachmentOpen_Click" />
-                        <MenuFlyoutItem Text="Save As…" Tag="{x:Bind}" Click="AttachmentSave_Click" Visibility="{x:Bind FileVisibility}" />
-                        <MenuFlyoutItem Text="Show in Folder" Tag="{x:Bind}" Click="AttachmentShow_Click" Visibility="{x:Bind FileVisibility}" />
-                    </MenuFlyout>
-                </Grid.ContextFlyout>
                 <Border Visibility="{x:Bind PictureVisibility}" Width="{x:Bind DisplayWidth}" Height="{x:Bind DisplayHeight}"
                         CornerRadius="{x:Bind Corners}" Background="{x:Bind Placeholder}">
                     <Grid>
@@ -320,5 +314,8 @@
                 </Grid>
             </StackPanel>
         </Grid>
+
+        <!-- Over both columns, so it covers the whole window. -->
+        <local:MediaViewer x:Name="Viewer" Grid.ColumnSpan="2" />
     </Grid>
 </UserControl>

@@ -86,6 +86,7 @@ dotnet publish -c Release        # a folder to copy: bin\x64\Release\…\publish
 | `Program.cs`, `App.xaml.cs` | One instance per user; crash log (`main.swift`, `AppDelegate`) |
 | `MainWindow.xaml` | Shows sign-in or the chats by connection state (`AppDelegate`, `MainWindowController`) |
 | `Views/SignInView.xaml` | The three sign-in steps (`LoginWindowController`) |
+| `Views/MediaViewer.xaml` | The chat's pictures and videos over the window (`MediaViewer.swift`) |
 | `Views/ChatsView.xaml` | Chat list, search, New Chat, the chat, the PIN dialog (`ConversationListViewController`, `NewChatViewController`, `ChatViewController`) |
 
 What it does:
@@ -109,10 +110,17 @@ What it does:
   stickers and video previews in the chat; files, voice messages, links, calls, polls and places
   as pills. Pictures come through `media.download` (which also decrypts encrypted chats' media
   into `media\`), at most four at a time, and are kept in memory (the last 300).
-  - A click opens a link in the browser (`http`/`https` only), and a picture, video, audio,
+  - A click on a photo, GIF, sticker or video opens the **viewer** (`Views/MediaViewer.xaml`,
+    `MediaViewer.swift`): over the whole window, the chat's small copy at once and the full one
+    once downloaded (decoded at most 4096 pixels wide), Ctrl+scroll or a pinch to zoom, ← / →
+    through the chat's loaded pictures and videos, Escape to close; Save As… and Open in App.
+    Videos play in it (`MediaPlayerElement`), and GIFs Messenger sends as MP4s loop silently.
+  - A click on anything else opens a link in the browser (`http`/`https` only), and an audio,
     PDF or text file in its app. Any other file is shown in Explorer, never run: a chat can
     send an `.exe`. Others' files get the Mark of the Web (`Zone.Identifier`, internet zone),
-    so Windows warns before running one. Right-click: Open, Save As…, Show in Folder.
+    so Windows warns before running one.
+  - Right-clicking an attachment opens its message's menu (so pictures can be reacted to),
+    with Open, Open in App (pictures), Save As… and Show in Folder added.
   - Sending: the **+** button, dropping files on the chat, or pasting files or a picture.
     They wait above the message field and go with it: photos and videos together in one
     message, every other file in its own, then the text (`OutgoingMedia.cs` copies each into
@@ -140,9 +148,8 @@ GIF files animate in the chat (WinUI's `BitmapImage` plays them).
   as a red overlay on the taskbar button (`ITaskbarList3.SetOverlayIcon`; the badge API needs
   a packaged app). Shown only while "Show badges on taskbar apps" is on in Windows settings.
 
-Not in it yet: an in-app picture viewer (pictures open in Photos), playing GIFs that Messenger
-sends as MP4 videos (they show a play button and open in the video app), voice message playback in the chat, link
-previews' pictures, recent reactions in the menu, @mentions, pinning, edit and unsend, Find in Chat, group chats from New Chat,
+Not in it yet: playing GIFs that Messenger sends as MP4 videos in the chat itself (a play
+button; they play in the viewer), voice message playback in the chat, link previews' pictures, recent reactions in the menu, @mentions, pinning, edit and unsend, Find in Chat, group chats from New Chat,
 chat themes, read pictures, chats in their own windows, multiple accounts, logging out.
 
 ### Testing it
@@ -244,7 +251,7 @@ URL to open by hand). Firefox isn't supported yet (it registers hosts under
 
 | Part | Work |
 |---|---|
-| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Next: an in-app picture viewer, edit and unsend, Find in Chat. |
+| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Next: edit and unsend, Find in Chat. |
 | Key storage | `device.json`, `e2ee.db` and the session rely on the profile folder's ACL. Consider an explicit owner-only ACL or DPAPI. |
 | Updates and installer | Sparkle → MSIX / Velopack / WinGet; the installer would also register the sign-in host. |
 | Firefox sign-in | A Firefox build of the extension and its host registration. |

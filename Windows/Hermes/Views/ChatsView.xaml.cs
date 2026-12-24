@@ -93,6 +93,7 @@ public sealed partial class ChatsView : UserControl
             return;
         }
         StopTyping();
+        Viewer.Close();
         Compose.Text = "";
         Staged.Clear();
         var opening = ++_openCount;
@@ -376,7 +377,13 @@ public sealed partial class ChatsView : UserControl
     /// <summary>Right-click (or Shift+F10, or the menu key) on a message.</summary>
     private void Message_ContextRequested(UIElement sender, ContextRequestedEventArgs args)
     {
-        if ((sender as FrameworkElement)?.DataContext is not MessageItem message || !message.CanAct)
+        if ((sender as FrameworkElement)?.DataContext is not MessageItem message)
+        {
+            return;
+        }
+        var attachment = AttachmentAt(args.OriginalSource, sender);
+        // A message that's sending or unsent has no menu, but its attachment can still be opened.
+        if (!message.CanAct && attachment is null)
         {
             return;
         }
@@ -386,27 +393,44 @@ public sealed partial class ChatsView : UserControl
         {
             options.Position = point;
         }
-        MessageMenu(message).ShowAt((FrameworkElement)sender, options);
+        MessageMenu(message, attachment).ShowAt((FrameworkElement)sender, options);
     }
 
-    /// <summary>A double-click opens the reactions too, as in Messages.</summary>
+    /// <summary>A double-click opens the reactions too, as in Messages (not on an attachment: a click opens it).</summary>
     private void Message_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
-        if (sender is FrameworkElement element && element.DataContext is MessageItem { CanAct: true } message)
+        if (sender is FrameworkElement element && element.DataContext is MessageItem { CanAct: true } message &&
+            AttachmentAt(e.OriginalSource, element) is null)
         {
             e.Handled = true;
-            MessageMenu(message).ShowAt(element, new FlyoutShowOptions { Position = e.GetPosition(element) });
+            MessageMenu(message, null).ShowAt(element, new FlyoutShowOptions { Position = e.GetPosition(element) });
         }
+    }
+
+    /// <summary>The attachment the pointer was on (inside the message's row), if any.</summary>
+    private static AttachmentItem? AttachmentAt(object? source, object row)
+    {
+        var top = row as DependencyObject;
+        for (var node = source as DependencyObject; node is not null && !ReferenceEquals(node, top); node = VisualTreeHelper.GetParent(node))
+        {
+            if (node is FrameworkElement { DataContext: AttachmentItem attachment })
+            {
+                return attachment;
+            }
+        }
+        return null;
     }
 
     /// <summary>
     /// The tapbacks as a row (your current one checked; choosing it again removes it), then
     /// Reply, Copy and Other Reaction… (singleMessageMenu on macOS).
     /// </summary>
-    private Flyout MessageMenu(MessageItem message)
+    /// <param name="attachment">The picture or file right-clicked: Open, Save As… and Show in Folder are added for it.</param>
+    private Flyout MessageMenu(MessageItem message, AttachmentItem? attachment)
     {
         var flyout = new Flyout { Placement = FlyoutPlacementMode.TopEdgeAlignedLeft };
         var resources = Application.Current.Resources;
+        var canAct = message.CanAct;
 
         // The tapbacks: one row of emoji (a command bar would keep a second row for labels).
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
@@ -460,34 +484,54 @@ public sealed partial class ChatsView : UserControl
             };
             items.Children.Add(item);
         }
-        Add("\uE97A", "Reply", () =>
+        if (attachment is not null)
         {
-            Store.StartReply(message);
-            Compose.Focus(FocusState.Programmatic);
-        });
-        if (message.Message.Text.Length > 0 && !message.Message.IsUnsent)
-        {
-            Add("\uE8C8", "Copy", () =>
+            Add("\uE8A7", "Open", () => Open(attachment));
+            if (attachment.IsPicture)
             {
-                var package = new DataPackage();
-                package.SetText(message.Message.Text);
-                Clipboard.SetContent(package);
-            });
+                Add("\uE7AC", "Open in App", () => _ = Store.OpenAttachment(attachment));
+            }
+            if (attachment.FileVisibility == Visibility.Visible)
+            {
+                Add("\uE74E", "Save As…", () => _ = Store.SaveAttachment(attachment, App.WindowHandle));
+                Add("\uE838", "Show in Folder", () => _ = Store.ShowAttachmentInFolder(attachment));
+            }
         }
-        Add("\uE76E", "Other Reaction…", () => DispatcherQueue.TryEnqueue(() => _ = PickOtherReaction(message)));
-        if (mine is { Length: > 0 } custom && !ChatStore.StandardReactions.Contains(custom))
+        if (canAct)
         {
-            Add("\uE711", $"Remove Reaction {custom}", () => _ = Store.React(message, custom));
+            Add("\uE97A", "Reply", () =>
+            {
+                Store.StartReply(message);
+                Compose.Focus(FocusState.Programmatic);
+            });
+            if (message.Message.Text.Length > 0 && !message.Message.IsUnsent)
+            {
+                Add("\uE8C8", "Copy", () =>
+                {
+                    var package = new DataPackage();
+                    package.SetText(message.Message.Text);
+                    Clipboard.SetContent(package);
+                });
+            }
+            Add("\uE76E", "Other Reaction…", () => DispatcherQueue.TryEnqueue(() => _ = PickOtherReaction(message)));
+            if (mine is { Length: > 0 } custom && !ChatStore.StandardReactions.Contains(custom))
+            {
+                Add("\uE711", $"Remove Reaction {custom}", () => _ = Store.React(message, custom));
+            }
         }
 
         var panel = new StackPanel { Spacing = 6 };
-        panel.Children.Add(row);
-        panel.Children.Add(new Border
+        // Reactions only for messages on Messenger (not ones still sending, failed or unsent).
+        if (canAct)
         {
-            Height = 1,
-            Margin = new Thickness(-4, 0, -4, 0),
-            Background = (Brush)resources["DividerStrokeColorDefaultBrush"],
-        });
+            panel.Children.Add(row);
+            panel.Children.Add(new Border
+            {
+                Height = 1,
+                Margin = new Thickness(-4, 0, -4, 0),
+                Background = (Brush)resources["DividerStrokeColorDefaultBrush"],
+            });
+        }
         panel.Children.Add(items);
         flyout.Content = panel;
         // Snug like a menu, not a dialog-sized flyout.
@@ -556,33 +600,28 @@ public sealed partial class ChatsView : UserControl
         if ((sender as FrameworkElement)?.DataContext is AttachmentItem item)
         {
             e.Handled = true;
-            _ = Store.OpenAttachment(item);
+            Open(item);
         }
     }
 
-    private void AttachmentOpen_Click(object sender, RoutedEventArgs e)
+    /// <summary>Pictures and videos in the viewer; files, links and places as before.</summary>
+    private void Open(AttachmentItem item)
     {
-        if ((sender as FrameworkElement)?.Tag is AttachmentItem item)
+        if (!item.IsPicture)
         {
             _ = Store.OpenAttachment(item);
+            return;
         }
+        // Every picture and video loaded in the chat, oldest first, to step through.
+        var items = Store.Messages.SelectMany(m => m.Attachments).Where(a => a.IsPicture).ToList();
+        if (!items.Contains(item))
+        {
+            items = [item];
+        }
+        Viewer.Show(Store, items, item);
     }
 
-    private void AttachmentSave_Click(object sender, RoutedEventArgs e)
-    {
-        if ((sender as FrameworkElement)?.Tag is AttachmentItem item)
-        {
-            _ = Store.SaveAttachment(item, App.WindowHandle);
-        }
-    }
 
-    private void AttachmentShow_Click(object sender, RoutedEventArgs e)
-    {
-        if ((sender as FrameworkElement)?.Tag is AttachmentItem item)
-        {
-            _ = Store.ShowAttachmentInFolder(item);
-        }
-    }
 
     private void Compose_TextChanged(object sender, TextChangedEventArgs e)
     {

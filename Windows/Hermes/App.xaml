@@ -8,6 +8,16 @@
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
+            <!-- The media viewer's round buttons: white on the dark backdrop, in light and dark mode. -->
+            <Style x:Key="ViewerButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="Foreground" Value="White" />
+                <Setter Property="Background" Value="#33FFFFFF" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="CornerRadius" Value="20" />
+                <Setter Property="Width" Value="40" />
+                <Setter Property="Height" Value="40" />
+                <Setter Property="Padding" Value="0" />
+            </Style>
             <ResourceDictionary.ThemeDictionaries>
                 <!-- Bubbles as in Messages (App/Main/Bubble.swift): blue for yours, gray for theirs. -->
                 <ResourceDictionary x:Key="Light">
