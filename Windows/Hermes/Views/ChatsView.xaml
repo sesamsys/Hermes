@@ -4,7 +4,8 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Hermes.Views"
-    xmlns:vm="using:Hermes.ViewModels">
+    xmlns:vm="using:Hermes.ViewModels"
+    KeyboardAcceleratorPlacementMode="Hidden">
 
     <UserControl.Resources>
         <DataTemplate x:Key="ConversationTemplate" x:DataType="vm:ConversationItem">
@@ -143,6 +144,8 @@
         </Style>
     </UserControl.Resources>
 
+    <!-- KeyboardAcceleratorPlacementMode on the UserControl: Hidden, or WinUI shows "Ctrl+F"
+         as a tooltip over the whole view (the shortcuts' owner). -->
     <UserControl.KeyboardAccelerators>
         <KeyboardAccelerator Modifiers="Control" Key="F" Invoked="FindChat_Invoked" />
         <KeyboardAccelerator Modifiers="Control" Key="N" Invoked="NewChat_Invoked" />

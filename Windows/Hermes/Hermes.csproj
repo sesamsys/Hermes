@@ -33,6 +33,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
+    <!-- Drawing the taskbar's unread count (TaskbarBadge). -->
+    <PackageReference Include="System.Drawing.Common" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>

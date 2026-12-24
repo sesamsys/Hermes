@@ -22,7 +22,8 @@ public static class Program
             Task.Run(() => instance.RedirectActivationToAsync(activation).AsTask()).Wait();
             return 0;
         }
-        instance.Activated += (_, _) => App.BringToFront();
+        // A second launch (or a notification click that started one) is passed here.
+        instance.Activated += (_, activation) => App.Activate(activation);
         Application.Start(callback =>
         {
             var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());

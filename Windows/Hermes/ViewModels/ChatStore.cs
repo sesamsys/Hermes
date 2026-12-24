@@ -76,6 +76,49 @@ public sealed class ChatStore : Observable
     /// <summary>The outcome of a browser sign-in (hermesd's "signin" event).</summary>
     public event Action<SignInEvent>? SignInFinished;
 
+    /// <summary>A live message (not history), after the store has it: for notifications.</summary>
+    public event Action<ChatMessage>? MessageArrived;
+
+    /// <summary>Someone reacted to one of your messages.</summary>
+    public event Action<ReactionEvent>? ReactionArrived;
+
+    /// <summary>A chat was added, changed (read, a new message) or removed, or the list was cleared.</summary>
+    public event Action? ConversationsChanged;
+
+    /// <summary>Something outside the chat view (a notification) wants this chat on screen.</summary>
+    public event Action<ConversationItem>? OpenRequested;
+
+    /// <summary>A chat in the list, by its ID.</summary>
+    public ConversationItem? Find(string threadId) => _conversations.GetValueOrDefault(threadId);
+
+    /// <summary>Whether the chat is on screen: open, with the window in front.</summary>
+    public bool IsShowing(string threadId) => IsActive && _open?.Id == threadId;
+
+    public void RequestOpen(string threadId)
+    {
+        if (Find(threadId) is { } item)
+        {
+            OpenRequested?.Invoke(item);
+        }
+    }
+
+    /// <summary>Sends text to any chat (a notification's Reply); the core waits for the connection.</summary>
+    public async Task<bool> SendTo(string threadId, string text)
+    {
+        try
+        {
+            await _core.Call("messages.send", new { threadID = threadId, text });
+            return true;
+        }
+        catch (CoreException e)
+        {
+            _core.Log($"Windows: replying in {threadId} failed: {e.Message}");
+            return false;
+        }
+    }
+
+    public void MarkRead(string threadId) => _core.Post("threads.markRead", new { threadID = threadId });
+
     /// <summary>The window is in front: incoming messages in the open chat count as read.</summary>
     public bool IsActive
     {
@@ -147,6 +190,13 @@ public sealed class ChatStore : Observable
                 if (HermesCore.Decode<ChatMessage>(data) is { } message)
                 {
                     Upsert(message, historical: false);
+                    MessageArrived?.Invoke(message);
+                }
+                break;
+            case "reaction":
+                if (HermesCore.Decode<ReactionEvent>(data) is { } reaction)
+                {
+                    ReactionArrived?.Invoke(reaction);
                 }
                 break;
             case "historyMessage":
@@ -237,6 +287,7 @@ public sealed class ChatStore : Observable
             _conversations[conversation.Id] = item;
             Conversations.Insert(SortedIndex(conversation.LastActivity, except: null), item);
         }
+        ConversationsChanged?.Invoke();
     }
 
     /// <summary>Where a chat goes in the list (newest first), counted without <paramref name="except"/>.</summary>
@@ -335,6 +386,7 @@ public sealed class ChatStore : Observable
         {
             Close();
         }
+        ConversationsChanged?.Invoke();
     }
 
     /// <summary>The core (re)started: everything comes again from its events.</summary>
@@ -355,6 +407,7 @@ public sealed class ChatStore : Observable
         _historyWhenConnected = null;
         _historyMore.Clear();
         HistoryNeedsPin = false;
+        ConversationsChanged?.Invoke();
     }
 
     // MARK: - The open chat

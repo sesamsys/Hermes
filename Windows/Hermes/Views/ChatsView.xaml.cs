@@ -34,6 +34,12 @@ public sealed partial class ChatsView : UserControl
         InitializeComponent();
         Store.Messages.CollectionChanged += MessagesChanged;
         Staged.CollectionChanged += (_, _) => StagedList.Visibility = Staged.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        // A click on a notification.
+        Store.OpenRequested += chat =>
+        {
+            ChatSearch.Text = "";
+            Show(chat);
+        };
         MessageList.Loaded += (_, _) =>
         {
             if (_messageScroller is null && FindScroller(MessageList) is { } scroller)
@@ -133,8 +139,9 @@ public sealed partial class ChatsView : UserControl
             return;
         }
         var atEnd = e.NewStartingIndex == Store.Messages.Count - 1;
-        // Follow new messages while at the bottom, and always for your own.
-        if (atEnd && (_followEnd || item.IsFromMe))
+        // At the bottom, the list keeps the newest message in view by itself (scrolling as well
+        // jumped twice: a flicker). Scrolled up, your own message brings you down to it.
+        if (atEnd && !_followEnd && item.IsFromMe)
         {
             SetFollowEnd(true);
             ScrollToEnd();
@@ -151,11 +158,11 @@ public sealed partial class ChatsView : UserControl
     private void SetFollowEnd(bool follow)
     {
         _followEnd = follow;
-        if (MessageList.ItemsPanelRoot is ItemsStackPanel panel)
+        var mode = follow ? ItemsUpdatingScrollMode.KeepLastItemInView : ItemsUpdatingScrollMode.KeepItemsInView;
+        // Only on a change: setting it lays the list out again.
+        if (MessageList.ItemsPanelRoot is ItemsStackPanel panel && panel.ItemsUpdatingScrollMode != mode)
         {
-            panel.ItemsUpdatingScrollMode = follow
-                ? ItemsUpdatingScrollMode.KeepLastItemInView
-                : ItemsUpdatingScrollMode.KeepItemsInView;
+            panel.ItemsUpdatingScrollMode = mode;
         }
     }
 

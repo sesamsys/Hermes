@@ -77,6 +77,7 @@ dotnet publish -c Release        # a folder to copy: bin\x64\Release\…\publish
 | `Core/HermesCore.cs` | Runs `hermesd.exe` and talks JSON lines to it; responses and events arrive on the UI thread in order (`CoreBridge.swift`) |
 | `Core/Models.cs` | The `api.go` shapes (`Models.swift`) |
 | `Core/SignInSupport.cs` | Whether the sign-in host is installed and the default browser is Edge or Chrome |
+| `Core/Notifier.cs`, `Core/NotificationPictures.cs`, `Core/TaskbarBadge.cs` | Notifications and their clicks; the taskbar's unread count (`Notifier.swift`, `DockBadge.swift`) |
 | `Core/MediaService.cs`, `Core/OutgoingMedia.cs` | Attachments' files and pictures, opening them safely; files staged for sending (`ImageCache`, `ChatStore.localFile`, `OutgoingMedia.swift`) |
 | `ViewModels/AttachmentItem.cs`, `Views/StagedFile.cs` | An attachment in a message; a file added to the message being written (`AttachmentView`) |
 | `ViewModels/ChatStore.cs` | The state from the core's events: chat list, open chat, pending sends, typing (`ChatStore.swift`) |
@@ -115,10 +116,23 @@ What it does:
 
 GIF files animate in the chat (WinUI's `BitmapImage` plays them).
 
+- **Notifications** (`Core/Notifier.cs`, Windows App SDK `AppNotificationManager`, registered
+  as "Hermes" with its icon, since the app isn't packaged): new messages from others and
+  reactions to yours, with the sender's picture, Reply (a text field) and Mark as Read; a
+  click opens the chat. Same rules as `Notifier.swift`: not for muted chats, the chat on
+  screen, your own messages, or anything older than 5 minutes or from before launch (history,
+  backfill); each message once. A group's shows the group, then "Sender: text". A chat's
+  notifications go when it's read, here or elsewhere, or opened. Clicking one while the app
+  isn't running starts it and opens the chat once connected. Pictures are cached in
+  `%LOCALAPPDATA%\Hermes\NotificationPictures` (Windows shows unpackaged apps' notification
+  pictures only from files).
+- **Taskbar count** (`Core/TaskbarBadge.cs`): the number of unread chats that aren't muted,
+  as a red overlay on the taskbar button (`ITaskbarList3.SetOverlayIcon`; the badge API needs
+  a packaged app). Shown only while "Show badges on taskbar apps" is on in Windows settings.
+
 Not in it yet: an in-app picture viewer (pictures open in Photos), playing GIFs that Messenger
 sends as MP4 videos (they show a play button and open in the video app), voice message playback in the chat, link
-previews' pictures, reacting and replying from the app, edit and unsend, notifications, the
-taskbar badge, Find in Chat, group chats from New Chat, encrypted chats' previews in the list,
+previews' pictures, reacting and replying from the app, edit and unsend, Find in Chat, group chats from New Chat, encrypted chats' previews in the list,
 chat themes, read pictures, chats in their own windows, multiple accounts, logging out.
 
 ### Testing it
@@ -136,7 +150,11 @@ Get-Content "$env:APPDATA\Hermes\core.log" -Tail 5000 | ForEach-Object { try { $
 ```
 
 Useful lines: `opened chat … N messages`, `closed chat …` (only when you pick another chat),
-`history.fetch …: received N`, `pending … resolved as …`, `encrypted history ready: …`.
+`history.fetch …: received N`, `pending … resolved as …`, `encrypted history ready: …`,
+`notification reply|markRead|open for …`.
+
+Notifications need a message from someone else (your own don't notify); with the chat open
+and the window in front, none is shown. Windows' Focus / Do not disturb hides them too.
 
 ## hermesd
 
@@ -216,9 +234,8 @@ URL to open by hand). Firefox isn't supported yet (it registers hosts under
 
 | Part | Work |
 |---|---|
-| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Next: notifications, reacting and replying, encrypted chats' previews, an in-app picture viewer. |
+| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Next: reacting and replying, encrypted chats' previews, an in-app picture viewer. |
 | Key storage | `device.json`, `e2ee.db` and the session rely on the profile folder's ACL. Consider an explicit owner-only ACL or DPAPI. |
-| Notifications, badge | Toast notifications (Reply, Mark as Read) and the taskbar badge. |
 | Updates and installer | Sparkle → MSIX / Velopack / WinGet; the installer would also register the sign-in host. |
 | Firefox sign-in | A Firefox build of the extension and its host registration. |
 | Mac-only extras | Shortcuts, Siri, Spotlight, the widget, the Share extension, Contacts, Quick Look: drop or replace later. |

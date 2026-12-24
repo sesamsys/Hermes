@@ -1,4 +1,6 @@
 using Microsoft.UI.Xaml;
+using Microsoft.Windows.AppLifecycle;
+using Microsoft.Windows.AppNotifications;
 
 namespace Hermes;
 
@@ -21,10 +23,32 @@ public partial class App : Application
     {
         _window = new MainWindow();
         _window.Activate();
+        // Started by a click on a notification (the app wasn't running): act on it now.
+        Activate(AppInstance.GetCurrent().GetActivatedEventArgs());
     }
 
     /// <summary>Another launch of the app: show the window that's already open.</summary>
     public static void BringToFront() => _window?.DispatcherQueue.TryEnqueue(() => _window.BringToFront());
+
+    /// <summary>
+    /// An activation passed on by another launch (Program.cs), or this one's: a notification
+    /// click is handled, anything else brings the window forward.
+    /// </summary>
+    public static void Activate(AppActivationArguments activation)
+    {
+        if (_window is not { } window)
+        {
+            return;
+        }
+        if (activation.Kind == ExtendedActivationKind.AppNotification && activation.Data is AppNotificationActivatedEventArgs click)
+        {
+            window.DispatcherQueue.TryEnqueue(() => window.Notifier.Invoked(click));
+        }
+        else
+        {
+            BringToFront();
+        }
+    }
 
     /// <summary>
     /// Keeps what went wrong in %APPDATA%\Hermes\windows-app.log (the core may be gone by then,

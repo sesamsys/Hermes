@@ -31,11 +31,23 @@ public sealed partial class MainWindow : Window
         _core = new HermesCore(DispatcherQueue);
         _store = new ChatStore(_core);
         _store.PropertyChanged += StoreChanged;
+        Notifier = new Notifier(_store, _core, DispatcherQueue);
+        Notifier.Register();
+        _badge = new TaskbarBadge(_store, App.WindowHandle);
         _core.Stopped += reason => ShowProblem("Hermes's core stopped unexpectedly. " + reason);
         Activated += (_, e) => _store.IsActive = e.WindowActivationState != WindowActivationState.Deactivated;
-        Closed += (_, _) => _core.Stop();
+        Closed += (_, _) =>
+        {
+            Notifier.Unregister();
+            _core.Stop();
+        };
         StartCore();
     }
+
+    /// <summary>Message and reaction notifications; also handles clicks on them.</summary>
+    public Notifier Notifier { get; }
+
+    private readonly TaskbarBadge _badge;
 
     /// <summary>Starts the core again, e.g. so it picks up a session staged by signing in again.</summary>
     public void RestartCore()

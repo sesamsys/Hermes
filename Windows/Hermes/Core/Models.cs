@@ -176,6 +176,17 @@ public sealed class MessageRemovedEvent
     [JsonPropertyName("messageID")] public string MessageId { get; set; } = "";
 }
 
+/// <summary>Someone else reacting to one of your messages, for a notification.</summary>
+public sealed class ReactionEvent
+{
+    [JsonPropertyName("threadID")] public string ThreadId { get; set; } = "";
+    [JsonPropertyName("messageID")] public string MessageId { get; set; } = "";
+    [JsonPropertyName("senderID")] public string SenderId { get; set; } = "";
+    [JsonPropertyName("emoji")] public string Emoji { get; set; } = "";
+    [JsonPropertyName("timestamp")] public long Timestamp { get; set; }
+    [JsonPropertyName("messageText")] public string? MessageText { get; set; }
+}
+
 public sealed class TypingEvent
 {
     [JsonPropertyName("threadID")] public string ThreadId { get; set; } = "";
