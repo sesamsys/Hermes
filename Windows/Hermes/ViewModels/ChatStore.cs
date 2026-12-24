@@ -35,6 +35,7 @@ public sealed class ChatStore : Observable
     private bool _historyNeedsPin;
     private bool _loadingHistory;
     private bool _restoring;
+    private ConversationItem? _historyWhenConnected; // opened before the connection was up
 
     public ChatStore(HermesCore core)
     {
@@ -115,6 +116,14 @@ public sealed class ChatStore : Observable
                     {
                         _threadsRequested = true;
                         _ = LoadThreads();
+                    }
+                    if (state.State == ConnectionState.Connected && _historyWhenConnected is { } waiting)
+                    {
+                        _historyWhenConnected = null;
+                        if (waiting == _open)
+                        {
+                            _ = FetchHistory(waiting, older: false);
+                        }
                     }
                 }
                 break;
@@ -339,6 +348,7 @@ public sealed class ChatStore : Observable
         Account = null;
         _threadsRequested = false;
         _history = null;
+        _historyWhenConnected = null;
         _historyMore.Clear();
         HistoryNeedsPin = false;
     }
@@ -357,6 +367,7 @@ public sealed class ChatStore : Observable
             return;
         }
         OpenChat = item;
+        Error = ""; // An earlier chat's problem isn't this one's.
         if (item.Conversation.IsEncrypted)
         {
             // Before the first page, as on macOS: the newest messages from the backup.
@@ -487,6 +498,13 @@ public sealed class ChatStore : Observable
     {
         if (!HistoryReady || (older && !_historyMore.GetValueOrDefault(item.Id, true)))
         {
+            return;
+        }
+        if (State != ConnectionState.Connected)
+        {
+            // It needs the connection (as on macOS): fetched once it's up, if still open.
+            _historyWhenConnected = item;
+            _core.Log($"Windows: encrypted history for {item.Id} waits for the connection ({State})");
             return;
         }
         _loadingHistory = true;
