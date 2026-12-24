@@ -50,6 +50,7 @@ func TestHistoryReplacesMessagesReadFromWebPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = store.db.Close() }) // Windows can't delete an open file
 	const webID, nativeID = "7517717245200442839", "7517717305082602197"
 	picture := filepath.Join(dir, webID+"-web0.jpg")
 	if err := os.WriteFile(picture, []byte("jpg"), 0o600); err != nil {

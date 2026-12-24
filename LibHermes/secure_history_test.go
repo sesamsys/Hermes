@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"testing"
 	"time"
@@ -101,7 +102,12 @@ func TestNativeHistoryKeysArePrivateAndAccountBound(t *testing.T) {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(c.historyPath())
-	if err != nil || info.Mode().Perm() != 0600 {
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Windows has no Unix permission bits; the file is protected by the ACL
+	// it inherits from the user's profile folder instead.
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0600 {
 		t.Fatal("backup keys are not owner-only")
 	}
 	if !c.historyStatus().Ready {
