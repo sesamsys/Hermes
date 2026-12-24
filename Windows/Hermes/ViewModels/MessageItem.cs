@@ -13,12 +13,28 @@ public sealed class MessageItem : Observable
     private string _reactions = "";
     private string _reply = "";
 
-    public MessageItem(ChatMessage message, string senderName, MediaService media)
+    private readonly Func<string, string> _nameOf;
+    private string _reactionsDetail = "";
+
+    /// <param name="nameOf">A person's name in this chat by their ID ("You" for you).</param>
+    public MessageItem(ChatMessage message, string senderName, MediaService media, Func<string, string> nameOf)
     {
         SenderName = senderName;
         _media = media;
+        _nameOf = nameOf;
         Update(message);
     }
+
+    /// <summary>Who reacted with what, for the reactions' tooltip ("❤️ Anna, You").</summary>
+    public string ReactionsDetail { get => _reactionsDetail; private set => Set(ref _reactionsDetail, value); }
+
+    /// <summary>Has a menu (reactions, Reply, Copy): not while it's sending, nor once unsent.</summary>
+    public bool CanAct => !Message.IsUnsent && !Message.IsSystem && Message.Status is not ("pending" or "failed") &&
+                          !Message.Id.StartsWith("pending:", StringComparison.Ordinal);
+
+    /// <summary>The emoji you reacted with, if you did.</summary>
+    public string? ReactionOf(string? selfId) =>
+        selfId is null ? null : Message.Reactions.FirstOrDefault(r => r.SenderId == selfId)?.Emoji;
 
     public ChatMessage Message { get; private set; } = new();
     public string Id => Message.Id;
@@ -64,10 +80,11 @@ public sealed class MessageItem : Observable
             "failed" => "Not delivered",
             _ => message.IsEdited && !message.IsUnsent ? "Edited" : "",
         };
-        Reactions = string.Join(" ", message.Reactions
-            .GroupBy(r => r.Emoji)
-            .Select(g => g.Count() > 1 ? $"{g.Key} {g.Count()}" : g.Key));
+        var groups = message.Reactions.GroupBy(r => r.Emoji).ToList();
+        Reactions = string.Join(" ", groups.Select(g => g.Count() > 1 ? $"{g.Key} {g.Count()}" : g.Key));
+        ReactionsDetail = string.Join("\n", groups.Select(g => $"{g.Key} {string.Join(", ", g.Select(r => _nameOf(r.SenderId)))}"));
         Reply = message.ReplyTo is { Text.Length: > 0 } reply ? reply.Text.ReplaceLineEndings(" ") : "";
+        Changed(nameof(CanAct));
     }
 
     public void MarkFailed()

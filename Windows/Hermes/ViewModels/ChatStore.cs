@@ -210,6 +210,10 @@ public sealed class ChatStore : Observable
                 if (HermesCore.Decode<MessageRemovedEvent>(data) is { } gone && gone.ThreadId == _open?.Id &&
                     Messages.FirstOrDefault(m => m.Id == gone.MessageId) is { } item)
                 {
+                    if (_replyingTo == item)
+                    {
+                        ReplyingTo = null;
+                    }
                     Messages.Remove(item);
                 }
                 break;
@@ -648,6 +652,65 @@ public sealed class ChatStore : Observable
         }
     }
 
+    // MARK: - Reacting and replying
+
+    /// <summary>The standard reactions, as in Messenger (ReactionChoices.standard on macOS).</summary>
+    public static readonly string[] StandardReactions = ["❤️", "😆", "😮", "😢", "😠", "👍"];
+
+    /// <summary>Reacts with the emoji; choosing your current reaction again removes it.</summary>
+    public async Task React(MessageItem message, string emoji)
+    {
+        if (!message.CanAct || _open is not { } item || emoji.Length == 0)
+        {
+            return;
+        }
+        var current = message.ReactionOf(Account?.Id);
+        var chosen = current == emoji ? "" : emoji;
+        try
+        {
+            // The message comes back with the reaction as a "message" event.
+            await _core.Call("messages.react", new { threadID = item.Id, messageID = message.Id, emoji = chosen });
+            _core.Log($"Windows: reaction {(chosen.Length == 0 ? "removed from" : "set on")} {message.Id}");
+        }
+        catch (CoreException e)
+        {
+            _core.Log($"Windows: reacting to {message.Id} failed: {e.Message}");
+            Error = "Couldn't react: " + e.Message;
+        }
+    }
+
+    private MessageItem? _replyingTo;
+
+    /// <summary>The message the next one you send replies to, if any.</summary>
+    public MessageItem? ReplyingTo
+    {
+        get => _replyingTo;
+        private set
+        {
+            if (Set(ref _replyingTo, value))
+            {
+                Changed(nameof(ReplyTitle));
+                Changed(nameof(ReplyText));
+            }
+        }
+    }
+
+    public string ReplyTitle => _replyingTo is { } m ? "Replying to " + (m.IsFromMe ? "yourself" : NameOf(m.Message.SenderId)) : "";
+    public string ReplyText => _replyingTo is { } m
+        ? m.Message.Text is { Length: > 0 } t ? t.ReplaceLineEndings(" ")
+        : m.Message.Attachments.FirstOrDefault() is { } a ? Formatting.AttachmentLabel(a) : ""
+        : "";
+
+    public void StartReply(MessageItem message)
+    {
+        if (message.CanAct)
+        {
+            ReplyingTo = message;
+        }
+    }
+
+    public void CancelReply() => ReplyingTo = null;
+
     public async Task Send(string text)
     {
         var item = _open;
@@ -655,10 +718,16 @@ public sealed class ChatStore : Observable
         {
             return;
         }
+        var replyTo = _replyingTo?.Id;
+        ReplyingTo = null;
+        if (replyTo is not null)
+        {
+            _core.Log($"Windows: replying to {replyTo} in {item.Id}");
+        }
         try
         {
             // The core shows it as pending at once (a "message" event), then resolves it.
-            await _core.Call("messages.send", new { threadID = item.Id, text });
+            await _core.Call("messages.send", new { threadID = item.Id, text, replyTo });
         }
         catch (CoreException e)
         {
@@ -755,6 +824,7 @@ public sealed class ChatStore : Observable
             _core.Log($"Windows: closed chat {open.Id}");
         }
         OpenChat = null;
+        ReplyingTo = null;
         Messages.Clear();
         _storedMore = false;
         HasMoreMessages = false;
@@ -843,7 +913,7 @@ public sealed class ChatStore : Observable
         {
             index--;
         }
-        Messages.Insert(index, new MessageItem(message, SenderName(message), Media));
+        Messages.Insert(index, new MessageItem(message, SenderName(message), Media, NameOf));
         EmptyText = "";
     }
 
@@ -865,6 +935,17 @@ public sealed class ChatStore : Observable
             // The real message already arrived; drop the local echo.
             Messages.Remove(echo);
         }
+    }
+
+    /// <summary>Someone's name in the open chat; "You" for you.</summary>
+    public string NameOf(string userId)
+    {
+        if (userId == Account?.Id)
+        {
+            return "You";
+        }
+        var name = _open?.Conversation.Participants.FirstOrDefault(p => p.Id == userId)?.Name;
+        return name is { Length: > 0 } ? name : "Someone";
     }
 
     private string SenderName(ChatMessage message)

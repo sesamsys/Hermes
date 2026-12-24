@@ -116,6 +116,12 @@ What it does:
 
 GIF files animate in the chat (WinUI's `BitmapImage` plays them).
 
+- **A message's menu** (right-click, double-click, Shift+F10): the six tapbacks as a row
+  (a plain `Flyout`: a `CommandBarFlyout` keeps an empty label row under its buttons; yours is
+  checked, and choosing it again removes it), then Reply, Copy
+  and Other Reaction… (any emoji; Win+. opens Windows' emoji panel). Not for messages that
+  are sending, failed or unsent. Reply shows a banner above the message field (× or Escape
+  cancels) and sends `replyTo`. Hovering the reactions under a message shows who reacted.
 - **Notifications** (`Core/Notifier.cs`, Windows App SDK `AppNotificationManager`, registered
   as "Hermes" with its icon, since the app isn't packaged): new messages from others and
   reactions to yours, with the sender's picture, Reply (a text field) and Mark as Read; a
@@ -132,7 +138,7 @@ GIF files animate in the chat (WinUI's `BitmapImage` plays them).
 
 Not in it yet: an in-app picture viewer (pictures open in Photos), playing GIFs that Messenger
 sends as MP4 videos (they show a play button and open in the video app), voice message playback in the chat, link
-previews' pictures, reacting and replying from the app, edit and unsend, Find in Chat, group chats from New Chat, encrypted chats' previews in the list,
+previews' pictures, recent reactions in the menu, @mentions, pinning, edit and unsend, Find in Chat, group chats from New Chat, encrypted chats' previews in the list,
 chat themes, read pictures, chats in their own windows, multiple accounts, logging out.
 
 ### Testing it
@@ -151,7 +157,7 @@ Get-Content "$env:APPDATA\Hermes\core.log" -Tail 5000 | ForEach-Object { try { $
 
 Useful lines: `opened chat … N messages`, `closed chat …` (only when you pick another chat),
 `history.fetch …: received N`, `pending … resolved as …`, `encrypted history ready: …`,
-`notification reply|markRead|open for …`.
+`notification reply|markRead|open for …`, `reaction set on|removed from …`, `replying to …`.
 
 Notifications need a message from someone else (your own don't notify); with the chat open
 and the window in front, none is shown. Windows' Focus / Do not disturb hides them too.
@@ -234,7 +240,7 @@ URL to open by hand). Firefox isn't supported yet (it registers hosts under
 
 | Part | Work |
 |---|---|
-| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Next: reacting and replying, encrypted chats' previews, an in-app picture viewer. |
+| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Next: encrypted chats' previews, an in-app picture viewer, edit and unsend, Find in Chat. |
 | Key storage | `device.json`, `e2ee.db` and the session rely on the profile folder's ACL. Consider an explicit owner-only ACL or DPAPI. |
 | Updates and installer | Sparkle → MSIX / Velopack / WinGet; the installer would also register the sign-in host. |
 | Firefox sign-in | A Firefox build of the extension and its host registration. |

@@ -5,6 +5,7 @@ using Hermes.ViewModels;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.System;
@@ -236,6 +237,12 @@ public sealed partial class ChatsView : UserControl
 
     private void Compose_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (e.Key == VirtualKey.Escape && Store.ReplyingTo is not null)
+        {
+            e.Handled = true;
+            Store.CancelReply();
+            return;
+        }
         if (e.Key != VirtualKey.Enter)
         {
             return;
@@ -362,6 +369,175 @@ public sealed partial class ChatsView : UserControl
         {
             Store.Error = "Couldn't paste it: " + ex.Message;
         }
+    }
+
+    // MARK: - A message's menu: reactions, Reply, Copy
+
+    /// <summary>Right-click (or Shift+F10, or the menu key) on a message.</summary>
+    private void Message_ContextRequested(UIElement sender, ContextRequestedEventArgs args)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not MessageItem message || !message.CanAct)
+        {
+            return;
+        }
+        args.Handled = true;
+        var options = new FlyoutShowOptions();
+        if (args.TryGetPosition(sender, out var point))
+        {
+            options.Position = point;
+        }
+        MessageMenu(message).ShowAt((FrameworkElement)sender, options);
+    }
+
+    /// <summary>A double-click opens the reactions too, as in Messages.</summary>
+    private void Message_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        if (sender is FrameworkElement element && element.DataContext is MessageItem { CanAct: true } message)
+        {
+            e.Handled = true;
+            MessageMenu(message).ShowAt(element, new FlyoutShowOptions { Position = e.GetPosition(element) });
+        }
+    }
+
+    /// <summary>
+    /// The tapbacks as a row (your current one checked; choosing it again removes it), then
+    /// Reply, Copy and Other Reaction… (singleMessageMenu on macOS).
+    /// </summary>
+    private Flyout MessageMenu(MessageItem message)
+    {
+        var flyout = new Flyout { Placement = FlyoutPlacementMode.TopEdgeAlignedLeft };
+        var resources = Application.Current.Resources;
+
+        // The tapbacks: one row of emoji (a command bar would keep a second row for labels).
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+        var mine = message.ReactionOf(Store.Account?.Id);
+        foreach (var emoji in ChatStore.StandardReactions)
+        {
+            var button = new ToggleButton
+            {
+                Content = new TextBlock { Text = emoji, FontFamily = new FontFamily("Segoe UI Emoji"), FontSize = 20 },
+                IsChecked = emoji == mine,
+                Width = 44,
+                Height = 44,
+                Padding = new Thickness(0),
+                CornerRadius = new CornerRadius(22),
+                BorderThickness = new Thickness(0),
+            };
+            if (emoji != mine)
+            {
+                button.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            }
+            var name = emoji == mine ? "Remove your reaction" : "React " + emoji;
+            ToolTipService.SetToolTip(button, name);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, name);
+            button.Click += (_, _) =>
+            {
+                flyout.Hide();
+                _ = Store.React(message, emoji);
+            };
+            row.Children.Add(button);
+        }
+
+        var items = new StackPanel { Spacing = 0 };
+        void Add(string glyph, string title, Action action)
+        {
+            var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+            content.Children.Add(new FontIcon { Glyph = glyph, FontSize = 16 });
+            content.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center });
+            var item = new Button
+            {
+                Content = content,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(10, 8, 10, 8),
+            };
+            item.Click += (_, _) =>
+            {
+                flyout.Hide();
+                action();
+            };
+            items.Children.Add(item);
+        }
+        Add("\uE97A", "Reply", () =>
+        {
+            Store.StartReply(message);
+            Compose.Focus(FocusState.Programmatic);
+        });
+        if (message.Message.Text.Length > 0 && !message.Message.IsUnsent)
+        {
+            Add("\uE8C8", "Copy", () =>
+            {
+                var package = new DataPackage();
+                package.SetText(message.Message.Text);
+                Clipboard.SetContent(package);
+            });
+        }
+        Add("\uE76E", "Other Reaction…", () => DispatcherQueue.TryEnqueue(() => _ = PickOtherReaction(message)));
+        if (mine is { Length: > 0 } custom && !ChatStore.StandardReactions.Contains(custom))
+        {
+            Add("\uE711", $"Remove Reaction {custom}", () => _ = Store.React(message, custom));
+        }
+
+        var panel = new StackPanel { Spacing = 6 };
+        panel.Children.Add(row);
+        panel.Children.Add(new Border
+        {
+            Height = 1,
+            Margin = new Thickness(-4, 0, -4, 0),
+            Background = (Brush)resources["DividerStrokeColorDefaultBrush"],
+        });
+        panel.Children.Add(items);
+        flyout.Content = panel;
+        // Snug like a menu, not a dialog-sized flyout.
+        var style = new Style(typeof(FlyoutPresenter));
+        style.Setters.Add(new Setter(FlyoutPresenter.PaddingProperty, new Thickness(6)));
+        style.Setters.Add(new Setter(FlyoutPresenter.MinWidthProperty, 0d));
+        flyout.FlyoutPresenterStyle = style;
+        return flyout;
+    }
+
+    /// <summary>Any emoji: typed, pasted, or picked from Windows' emoji panel (Win+.).</summary>
+    private async Task PickOtherReaction(MessageItem message)
+    {
+        var box = new TextBox { PlaceholderText = "An emoji (Win+. opens the emoji panel)", MaxLength = 16 };
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = "React with",
+            PrimaryButtonText = "React",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            IsPrimaryButtonEnabled = false,
+            Content = box,
+        };
+        box.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = FirstEmoji(box.Text) is not null;
+        dialog.Opened += (_, _) => box.Focus(FocusState.Programmatic);
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary && FirstEmoji(box.Text) is { } emoji)
+        {
+            await Store.React(message, emoji);
+        }
+    }
+
+    /// <summary>The first character the text starts with, if it isn't a plain letter, digit or space.</summary>
+    private static string? FirstEmoji(string text)
+    {
+        text = text.Trim();
+        if (text.Length == 0)
+        {
+            return null;
+        }
+        var first = System.Globalization.StringInfo.GetNextTextElement(text);
+        return first.Length > 0 && !(first.Length == 1 && (char.IsLetterOrDigit(first[0]) || char.IsWhiteSpace(first[0]) || char.IsPunctuation(first[0])))
+            ? first
+            : null;
+    }
+
+    private void CancelReply_Click(object sender, RoutedEventArgs e)
+    {
+        Store.CancelReply();
+        Compose.Focus(FocusState.Programmatic);
     }
 
     // MARK: - Attachments

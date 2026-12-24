@@ -76,7 +76,8 @@
         </ItemsPanelTemplate>
 
         <DataTemplate x:Key="OutgoingTemplate" x:DataType="vm:MessageItem">
-            <StackPanel HorizontalAlignment="Right" Margin="96,2,16,2" Spacing="2">
+            <StackPanel HorizontalAlignment="Right" Margin="96,2,16,2" Spacing="2" Background="Transparent"
+                        ContextRequested="Message_ContextRequested" DoubleTapped="Message_DoubleTapped">
                 <TextBlock Text="{x:Bind Reply, Mode=OneWay}" Visibility="{x:Bind ReplyVisibility, Mode=OneWay}" HorizontalAlignment="Right"
                            MaxLines="1" TextTrimming="CharacterEllipsis" MaxWidth="420"
                            Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
@@ -85,17 +86,19 @@
                               Visibility="{x:Bind AttachmentsVisibility, Mode=OneWay}" />
                 <Border Background="{ThemeResource OutgoingBubbleBrush}" CornerRadius="18" Padding="12,7" HorizontalAlignment="Right"
                         MaxWidth="520" ToolTipService.ToolTip="{x:Bind Time}" Visibility="{x:Bind TextVisibility, Mode=OneWay}">
-                    <TextBlock Text="{x:Bind Text, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                    <TextBlock Text="{x:Bind Text, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" ContextFlyout="{x:Null}"
                                Foreground="{ThemeResource OutgoingTextBrush}" />
                 </Border>
-                <TextBlock Text="{x:Bind Reactions, Mode=OneWay}" Visibility="{x:Bind ReactionsVisibility, Mode=OneWay}" HorizontalAlignment="Right" />
+                <TextBlock Text="{x:Bind Reactions, Mode=OneWay}" Visibility="{x:Bind ReactionsVisibility, Mode=OneWay}" HorizontalAlignment="Right"
+                           ToolTipService.ToolTip="{x:Bind ReactionsDetail, Mode=OneWay}" />
                 <TextBlock Text="{x:Bind Status, Mode=OneWay}" Visibility="{x:Bind StatusVisibility, Mode=OneWay}" HorizontalAlignment="Right"
                            Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
         </DataTemplate>
 
         <DataTemplate x:Key="IncomingTemplate" x:DataType="vm:MessageItem">
-            <StackPanel HorizontalAlignment="Left" Margin="16,2,96,2" Spacing="2">
+            <StackPanel HorizontalAlignment="Left" Margin="16,2,96,2" Spacing="2" Background="Transparent"
+                        ContextRequested="Message_ContextRequested" DoubleTapped="Message_DoubleTapped">
                 <TextBlock Text="{x:Bind SenderName}" Visibility="{x:Bind SenderVisibility}" Margin="12,4,0,0"
                            Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <TextBlock Text="{x:Bind Reply, Mode=OneWay}" Visibility="{x:Bind ReplyVisibility, Mode=OneWay}" Margin="12,0,0,0"
@@ -106,10 +109,11 @@
                               Visibility="{x:Bind AttachmentsVisibility, Mode=OneWay}" />
                 <Border Background="{ThemeResource IncomingBubbleBrush}" CornerRadius="18" Padding="12,7" HorizontalAlignment="Left"
                         MaxWidth="520" ToolTipService.ToolTip="{x:Bind Time}" Visibility="{x:Bind TextVisibility, Mode=OneWay}">
-                    <TextBlock Text="{x:Bind Text, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                    <TextBlock Text="{x:Bind Text, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" ContextFlyout="{x:Null}"
                                Foreground="{ThemeResource IncomingTextBrush}" />
                 </Border>
-                <TextBlock Text="{x:Bind Reactions, Mode=OneWay}" Visibility="{x:Bind ReactionsVisibility, Mode=OneWay}" Margin="12,0,0,0" />
+                <TextBlock Text="{x:Bind Reactions, Mode=OneWay}" Visibility="{x:Bind ReactionsVisibility, Mode=OneWay}" Margin="12,0,0,0"
+                           ToolTipService.ToolTip="{x:Bind ReactionsDetail, Mode=OneWay}" />
                 <TextBlock Text="{x:Bind Status, Mode=OneWay}" Visibility="{x:Bind StatusVisibility, Mode=OneWay}" Margin="12,0,0,0"
                            Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
@@ -254,6 +258,26 @@
 
             <StackPanel Grid.Row="4" Padding="16,8,16,16" Spacing="8"
                         Visibility="{x:Bind local:ChatsView.VisibleIfNotNull(Store.OpenChat), Mode=OneWay}">
+                <!-- Replying to a message: × or Escape cancels. -->
+                <Grid ColumnSpacing="8" Padding="12,6,4,6" CornerRadius="12" Background="{ThemeResource LayerFillColorDefaultBrush}"
+                      BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1"
+                      Visibility="{x:Bind local:ChatsView.VisibleIfNotNull(Store.ReplyingTo), Mode=OneWay}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE97A;" FontSize="14" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="{x:Bind Store.ReplyTitle, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
+                        <TextBlock Text="{x:Bind Store.ReplyText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <Button Grid.Column="2" Click="CancelReply_Click" Padding="8,4" Background="Transparent" BorderThickness="0"
+                            ToolTipService.ToolTip="Cancel Reply (Esc)" AutomationProperties.Name="Cancel Reply">
+                        <FontIcon Glyph="&#xE711;" FontSize="10" />
+                    </Button>
+                </Grid>
                 <!-- Files added to the message, sent with it. -->
                 <ItemsControl x:Name="StagedList" ItemsSource="{x:Bind Staged}" Visibility="Collapsed">
                     <ItemsControl.ItemsPanel>
