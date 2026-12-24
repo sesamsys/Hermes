@@ -150,6 +150,7 @@
         <KeyboardAccelerator Modifiers="Control" Key="F" Invoked="FindChat_Invoked" />
         <KeyboardAccelerator Modifiers="Control" Key="N" Invoked="NewChat_Invoked" />
         <KeyboardAccelerator Modifiers="Control" Key="E" Invoked="Edit_Invoked" />
+        <KeyboardAccelerator Modifiers="Control,Shift" Key="F" Invoked="FindInChat_Invoked" />
     </UserControl.KeyboardAccelerators>
 
     <Grid>
@@ -216,8 +217,37 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <TextBlock Text="{x:Bind Store.OpenChat.Name, Mode=OneWay, FallbackValue=''}" Padding="24,18,24,10"
-                       Style="{StaticResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+            <!-- The chat's name and Find in Chat (Ctrl+Shift+F). -->
+            <StackPanel Padding="24,12,16,8" Spacing="8">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{x:Bind Store.OpenChat.Name, Mode=OneWay, FallbackValue=''}" VerticalAlignment="Center"
+                               Style="{StaticResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                    <Button Grid.Column="1" Click="FindInChat_Click" Background="Transparent" BorderThickness="0"
+                            ToolTipService.ToolTip="Find in Chat (Ctrl+Shift+F)" AutomationProperties.Name="Find in Chat"
+                            Visibility="{x:Bind Store.HasOpenChat, Mode=OneWay}">
+                        <FontIcon Glyph="&#xE721;" FontSize="16" />
+                    </Button>
+                </Grid>
+                <Grid x:Name="FindBar" Visibility="Collapsed" ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="FindText" PlaceholderText="Find in chat" TextChanged="FindText_TextChanged"
+                             KeyDown="FindText_KeyDown" />
+                    <TextBlock Grid.Column="1" Text="{x:Bind Store.SearchStatus, Mode=OneWay}" VerticalAlignment="Center"
+                               Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <Button Grid.Column="2" Click="CloseFind_Click" Background="Transparent" BorderThickness="0"
+                            ToolTipService.ToolTip="Close (Esc)" AutomationProperties.Name="Close Find in Chat">
+                        <FontIcon Glyph="&#xE711;" FontSize="12" />
+                    </Button>
+                </Grid>
+            </StackPanel>
 
             <InfoBar x:Name="ErrorBar" Grid.Row="1" Margin="16,0" Severity="Error"
                      Message="{x:Bind Store.Error, Mode=OneWay}"
@@ -228,10 +258,22 @@
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                        Visibility="{x:Bind local:ChatsView.VisibleIfNull(Store.OpenChat), Mode=OneWay}" />
 
+            <!-- Find in Chat's matches, in place of the chat (which keeps its place). -->
+            <ListView x:Name="SearchList" Grid.Row="2" SelectionMode="None" IsItemClickEnabled="False" Padding="0,8"
+                      ItemsSource="{x:Bind Store.SearchResults}" ItemTemplateSelector="{StaticResource MessageSelector}"
+                      ItemContainerStyle="{StaticResource MessageContainerStyle}"
+                      Visibility="{x:Bind Store.IsSearching, Mode=OneWay}">
+                <ListView.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <ItemsStackPanel ItemsUpdatingScrollMode="KeepLastItemInView" />
+                    </ItemsPanelTemplate>
+                </ListView.ItemsPanel>
+            </ListView>
+
             <ListView x:Name="MessageList" Grid.Row="2" SelectionMode="None" IsItemClickEnabled="False" Padding="0,8"
                       ItemsSource="{x:Bind Store.Messages}" ItemTemplateSelector="{StaticResource MessageSelector}"
                       ItemContainerStyle="{StaticResource MessageContainerStyle}"
-                      Visibility="{x:Bind local:ChatsView.VisibleIfNotNull(Store.OpenChat), Mode=OneWay}">
+                      Visibility="{x:Bind local:ChatsView.VisibleIfChat(Store.OpenChat, Store.IsSearching), Mode=OneWay}">
                 <!-- Its scroll mode follows where you are (ChatsView.FollowEnd). -->
                 <ListView.ItemsPanel>
                     <ItemsPanelTemplate>
@@ -242,7 +284,7 @@
 
             <!-- After the list, so it's on top of the (empty) list and its button gets the clicks. -->
             <StackPanel Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" MaxWidth="420"
-                        Visibility="{x:Bind local:ChatsView.VisibleIfText(Store.EmptyText), Mode=OneWay}">
+                        Visibility="{x:Bind local:ChatsView.VisibleIfTextAndNotSearching(Store.EmptyText, Store.IsSearching), Mode=OneWay}">
                 <TextBlock Text="{x:Bind Store.EmptyText, Mode=OneWay}" TextAlignment="Center" TextWrapping="Wrap"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <Button Content="Restore Encrypted Chats…" HorizontalAlignment="Center" Click="Restore_Click"

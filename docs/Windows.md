@@ -104,6 +104,12 @@ What it does:
   sign-in) have none. For those, the newest page of the 20 most recent is fetched in the
   background once per session, after connecting and unlocking (log: `encrypted chats without
   a preview: N`), which sets their preview.
+- **Find in Chat** (Ctrl+Shift+F, or the magnifier by the chat's name; `searchChanged` on
+  macOS): the matches (`messages.search`: stored messages, ignoring case and accents) show in
+  place of the chat, in a list of their own, so the chat keeps its place. Then older history is
+  fetched page by page (`messages.fetchOlder`, at most 50 pages) and searched again after
+  each: "3 found · searching older…". Escape or × goes back to the chat at its newest message.
+  Right-click works on the matches.
 - **Ctrl+F** finds one of your chats by its name or a member's. **Ctrl+N** (the pencil) is
   New Chat: Messenger's people search, then the 1:1 chat (created if needed).
 - **Attachments** (`Core/MediaService.cs`, `ViewModels/AttachmentItem.cs`): photos, GIFs,
@@ -154,7 +160,7 @@ GIF files animate in the chat (WinUI's `BitmapImage` plays them).
   a packaged app). Shown only while "Show badges on taskbar apps" is on in Windows settings.
 
 Not in it yet: playing GIFs that Messenger sends as MP4 videos in the chat itself (a play
-button; they play in the viewer), voice message playback in the chat, link previews' pictures, recent reactions in the menu, @mentions, pinning, Find in Chat, group chats from New Chat,
+button; they play in the viewer), voice message playback in the chat, link previews' pictures, recent reactions in the menu, @mentions, pinning, jumping from a Find in Chat match to it in the chat, group chats from New Chat,
 chat themes, read pictures, chats in their own windows, multiple accounts, logging out.
 
 ### Testing it
@@ -174,7 +180,7 @@ Get-Content "$env:APPDATA\Hermes\core.log" -Tail 5000 | ForEach-Object { try { $
 Useful lines: `opened chat … N messages`, `closed chat …` (only when you pick another chat),
 `history.fetch …: received N`, `pending … resolved as …`, `encrypted history ready: …`,
 `notification reply|markRead|open for …`, `reaction set on|removed from …`, `replying to …`,
-`edited …`, `unsent …`.
+`edited …`, `unsent …`, `searched …: N found, M older pages fetched`.
 
 Notifications need a message from someone else (your own don't notify); with the chat open
 and the window in front, none is shown. Windows' Focus / Do not disturb hides them too.
@@ -257,7 +263,7 @@ URL to open by hand). Firefox isn't supported yet (it registers hosts under
 
 | Part | Work |
 |---|---|
-| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Next: Find in Chat, then the rest of the Mac's chat actions (mute, mark unread, delete, pin). |
+| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Next: the Mac's chat actions (mute, mark unread, delete, leave, block, pin). |
 | Key storage | `device.json`, `e2ee.db` and the session rely on the profile folder's ACL. Consider an explicit owner-only ACL or DPAPI. |
 | Updates and installer | Sparkle → MSIX / Velopack / WinGet; the installer would also register the sign-in host. |
 | Firefox sign-in | A Firefox build of the extension and its host registration. |

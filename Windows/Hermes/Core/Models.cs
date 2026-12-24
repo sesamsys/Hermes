@@ -231,6 +231,13 @@ public static class SignInState
     public const string Failed = "failed";
 }
 
+/// <summary>messages.fetchOlder: how many messages one page of Messenger's history added.</summary>
+public sealed class FetchOlderResult
+{
+    [JsonPropertyName("fetched")] public int Fetched { get; set; }
+    [JsonPropertyName("hasMore")] public bool HasMore { get; set; }
+}
+
 public sealed class MediaDownload
 {
     [JsonPropertyName("path")] public string Path { get; set; } = "";

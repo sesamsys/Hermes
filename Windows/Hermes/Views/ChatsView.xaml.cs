@@ -69,6 +69,11 @@ public sealed partial class ChatsView : UserControl
     public static Visibility VisibleIfText(string? text) => HasText(text) ? Visibility.Visible : Visibility.Collapsed;
     public static Visibility VisibleIfNull(object? value) => value is null ? Visibility.Visible : Visibility.Collapsed;
     public static Visibility VisibleIfNotNull(object? value) => value is null ? Visibility.Collapsed : Visibility.Visible;
+    /// <summary>The chat's messages: a chat is open and Find in Chat isn't showing results.</summary>
+    public static Visibility VisibleIfChat(object? chat, bool searching) =>
+        chat is not null && !searching ? Visibility.Visible : Visibility.Collapsed;
+    public static Visibility VisibleIfTextAndNotSearching(string? text, bool searching) =>
+        HasText(text) && !searching ? Visibility.Visible : Visibility.Collapsed;
 
     private async void ConversationList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -94,6 +99,7 @@ public sealed partial class ChatsView : UserControl
         }
         StopTyping();
         Viewer.Close();
+        CloseFind(focusCompose: false);
         Compose.Text = "";
         Staged.Clear();
         var opening = ++_openCount;
@@ -783,6 +789,65 @@ public sealed partial class ChatsView : UserControl
     {
         ConversationList.SelectedItem = chat;
         ConversationList.ScrollIntoView(chat);
+    }
+
+    // MARK: - Find in Chat (Ctrl+Shift+F)
+
+    private void FindInChat_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        OpenFind();
+    }
+
+    private void FindInChat_Click(object sender, RoutedEventArgs e) => OpenFind();
+
+    private void OpenFind()
+    {
+        if (Store.OpenChat is null)
+        {
+            return;
+        }
+        FindBar.Visibility = Visibility.Visible;
+        FindText.Focus(FocusState.Programmatic);
+        FindText.SelectAll();
+    }
+
+    private void FindText_TextChanged(object sender, TextChangedEventArgs e) => _ = Store.Search(FindText.Text);
+
+    private void FindText_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Escape)
+        {
+            e.Handled = true;
+            CloseFind(focusCompose: true);
+        }
+    }
+
+    private void CloseFind_Click(object sender, RoutedEventArgs e) => CloseFind(focusCompose: true);
+
+    /// <summary>Back to the chat, at its newest message (endSearch on macOS).</summary>
+    private void CloseFind(bool focusCompose)
+    {
+        if (FindBar.Visibility == Visibility.Collapsed)
+        {
+            return;
+        }
+        var wasSearching = Store.IsSearching;
+        FindBar.Visibility = Visibility.Collapsed;
+        FindText.Text = "";
+        Store.ClearSearch();
+        if (wasSearching)
+        {
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                SetFollowEnd(true);
+                ScrollToEnd();
+            });
+        }
+        if (focusCompose)
+        {
+            Compose.Focus(FocusState.Programmatic);
+        }
     }
 
     // MARK: - New chat (Ctrl+N)
