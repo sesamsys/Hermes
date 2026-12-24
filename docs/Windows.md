@@ -98,7 +98,11 @@ What it does:
   "Not delivered" if it fails.
 - **Encrypted chats:** a bar above the chat list (and a button in an empty encrypted chat)
   asks for the Messenger PIN once. Opening an encrypted chat then loads its newest page from
-  the backup; scrolling up loads older pages.
+  the backup; scrolling up loads older pages. Previews in the list: the core fills an empty
+  one from the newest stored message, so only chats with nothing stored (after a fresh
+  sign-in) have none. For those, the newest page of the 20 most recent is fetched in the
+  background once per session, after connecting and unlocking (log: `encrypted chats without
+  a preview: N`), which sets their preview.
 - **Ctrl+F** finds one of your chats by its name or a member's. **Ctrl+N** (the pencil) is
   New Chat: Messenger's people search, then the 1:1 chat (created if needed).
 - **Attachments** (`Core/MediaService.cs`, `ViewModels/AttachmentItem.cs`): photos, GIFs,
@@ -138,7 +142,7 @@ GIF files animate in the chat (WinUI's `BitmapImage` plays them).
 
 Not in it yet: an in-app picture viewer (pictures open in Photos), playing GIFs that Messenger
 sends as MP4 videos (they show a play button and open in the video app), voice message playback in the chat, link
-previews' pictures, recent reactions in the menu, @mentions, pinning, edit and unsend, Find in Chat, group chats from New Chat, encrypted chats' previews in the list,
+previews' pictures, recent reactions in the menu, @mentions, pinning, edit and unsend, Find in Chat, group chats from New Chat,
 chat themes, read pictures, chats in their own windows, multiple accounts, logging out.
 
 ### Testing it
@@ -240,7 +244,7 @@ URL to open by hand). Firefox isn't supported yet (it registers hosts under
 
 | Part | Work |
 |---|---|
-| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Next: encrypted chats' previews, an in-app picture viewer, edit and unsend, Find in Chat. |
+| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Next: an in-app picture viewer, edit and unsend, Find in Chat. |
 | Key storage | `device.json`, `e2ee.db` and the session rely on the profile folder's ACL. Consider an explicit owner-only ACL or DPAPI. |
 | Updates and installer | Sparkle → MSIX / Velopack / WinGet; the installer would also register the sign-in host. |
 | Firefox sign-in | A Firefox build of the extension and its host registration. |

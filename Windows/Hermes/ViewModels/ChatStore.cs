@@ -33,7 +33,8 @@ public sealed class ChatStore : Observable
     private readonly Dictionary<string, bool> _historyMore = []; // thread ID → the backup has older messages
     private HistoryStatus? _history;
     private bool _historyNeedsPin;
-    private bool _loadingHistory;
+    private readonly HashSet<string> _loadingHistory = []; // thread IDs being fetched now
+    private bool _previewsRequested; // the encrypted chats' previews, once per session
     private bool _restoring;
     private ConversationItem? _historyWhenConnected; // opened before the connection was up
 
@@ -171,6 +172,10 @@ public sealed class ChatStore : Observable
                         {
                             _ = FetchHistory(waiting, older: false);
                         }
+                    }
+                    if (state.State == ConnectionState.Connected)
+                    {
+                        _ = LoadEncryptedPreviews();
                     }
                 }
                 break;
@@ -409,6 +414,7 @@ public sealed class ChatStore : Observable
         _threadsRequested = false;
         _history = null;
         _historyWhenConnected = null;
+        _previewsRequested = false;
         _historyMore.Clear();
         HistoryNeedsPin = false;
         ConversationsChanged?.Invoke();
@@ -470,7 +476,7 @@ public sealed class ChatStore : Observable
         EmptyText = _open is null || Messages.Count > 0 ? "" :
             !_open.Conversation.IsEncrypted ? "No messages yet." :
             HistoryNeedsPin ? "This chat is end-to-end encrypted. Restore your encrypted chats with your Messenger PIN to see its earlier messages. New messages appear here either way." :
-            _loadingHistory ? "Loading encrypted history…" :
+            _loadingHistory.Contains(_open.Id) ? "Loading encrypted history…" :
             "No messages yet.";
         Changed(nameof(OfferRestoreInChat));
     }
@@ -543,6 +549,7 @@ public sealed class ChatStore : Observable
             _core.Log($"Windows: encrypted history ready: {HistoryReady}, needs PIN: {HistoryNeedsPin}");
             UpdateEmptyText();
             UpdateHasMore();
+            _ = LoadEncryptedPreviews();
         }
         catch (CoreException e)
         {
@@ -568,7 +575,7 @@ public sealed class ChatStore : Observable
             _core.Log($"Windows: encrypted history for {item.Id} waits for the connection ({State})");
             return;
         }
-        _loadingHistory = true;
+        _loadingHistory.Add(item.Id);
         if (_open == item)
         {
             UpdateEmptyText();
@@ -598,11 +605,50 @@ public sealed class ChatStore : Observable
         finally
         {
             _historyGate.Release();
-            _loadingHistory = false;
+            _loadingHistory.Remove(item.Id);
             if (_open == item)
             {
                 UpdateHasMore();
                 UpdateEmptyText();
+            }
+        }
+    }
+
+    /// <summary>
+    /// The list has no preview text for encrypted chats until their history is read: the
+    /// newest page of the 20 most recent ones without one is fetched in the background, which
+    /// sets their preview (EncryptedHistoryImporter.chatsLoaded on macOS). Once per session,
+    /// after the connection is up and the backup is unlocked; one page at a time, like the rest.
+    /// </summary>
+    private async Task LoadEncryptedPreviews()
+    {
+        if (_previewsRequested || !HistoryReady || State != ConnectionState.Connected || Conversations.Count == 0)
+        {
+            return;
+        }
+        _previewsRequested = true;
+        var chats = Conversations
+            .Where(c => c.Conversation.IsEncrypted && string.IsNullOrEmpty(c.Conversation.Snippet))
+            .Take(20)
+            .ToList();
+        // The core fills an empty preview from the newest stored message, so only chats with
+        // nothing stored yet (a fresh sign-in) are empty here.
+        _core.Log($"Windows: encrypted chats without a preview: {chats.Count}");
+        if (chats.Count == 0)
+        {
+            return;
+        }
+        foreach (var chat in chats)
+        {
+            // Stop if the connection went or the backup locked; skip ones filled meanwhile.
+            if (State != ConnectionState.Connected || !HistoryReady)
+            {
+                _previewsRequested = false;
+                return;
+            }
+            if (IsListed(chat) && string.IsNullOrEmpty(chat.Conversation.Snippet))
+            {
+                await FetchHistory(chat, older: false);
             }
         }
     }
@@ -637,6 +683,8 @@ public sealed class ChatStore : Observable
             {
                 _ = FetchHistory(item, older: false);
             }
+            _previewsRequested = false;
+            _ = LoadEncryptedPreviews();
             return null;
         }
         catch (CoreException e)
