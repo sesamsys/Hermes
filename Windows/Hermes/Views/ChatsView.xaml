@@ -86,6 +86,7 @@
                 <TextBlock Text="{x:Bind Reactions, Mode=OneWay}" Visibility="{x:Bind ReactionsVisibility, Mode=OneWay}" HorizontalAlignment="Right"
                            ToolTipService.ToolTip="{x:Bind ReactionsDetail, Mode=OneWay}" />
                 <TextBlock Text="{x:Bind Status, Mode=OneWay}" Visibility="{x:Bind StatusVisibility, Mode=OneWay}" HorizontalAlignment="Right"
+                           ToolTipService.ToolTip="{x:Bind EarlierVersions, Mode=OneWay}"
                            Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
         </DataTemplate>
@@ -109,6 +110,7 @@
                 <TextBlock Text="{x:Bind Reactions, Mode=OneWay}" Visibility="{x:Bind ReactionsVisibility, Mode=OneWay}" Margin="12,0,0,0"
                            ToolTipService.ToolTip="{x:Bind ReactionsDetail, Mode=OneWay}" />
                 <TextBlock Text="{x:Bind Status, Mode=OneWay}" Visibility="{x:Bind StatusVisibility, Mode=OneWay}" Margin="12,0,0,0"
+                           ToolTipService.ToolTip="{x:Bind EarlierVersions, Mode=OneWay}"
                            Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
         </DataTemplate>
@@ -147,6 +149,7 @@
     <UserControl.KeyboardAccelerators>
         <KeyboardAccelerator Modifiers="Control" Key="F" Invoked="FindChat_Invoked" />
         <KeyboardAccelerator Modifiers="Control" Key="N" Invoked="NewChat_Invoked" />
+        <KeyboardAccelerator Modifiers="Control" Key="E" Invoked="Edit_Invoked" />
     </UserControl.KeyboardAccelerators>
 
     <Grid>
@@ -252,23 +255,23 @@
 
             <StackPanel Grid.Row="4" Padding="16,8,16,16" Spacing="8"
                         Visibility="{x:Bind local:ChatsView.VisibleIfNotNull(Store.OpenChat), Mode=OneWay}">
-                <!-- Replying to a message: × or Escape cancels. -->
+                <!-- Replying to or editing a message: × or Escape cancels. -->
                 <Grid ColumnSpacing="8" Padding="12,6,4,6" CornerRadius="12" Background="{ThemeResource LayerFillColorDefaultBrush}"
                       BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1"
-                      Visibility="{x:Bind local:ChatsView.VisibleIfNotNull(Store.ReplyingTo), Mode=OneWay}">
+                      Visibility="{x:Bind Store.HasBanner, Mode=OneWay}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <FontIcon Glyph="&#xE97A;" FontSize="14" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <FontIcon Glyph="{x:Bind Store.BannerGlyph, Mode=OneWay}" FontSize="14" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock Text="{x:Bind Store.ReplyTitle, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
-                        <TextBlock Text="{x:Bind Store.ReplyText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
+                        <TextBlock Text="{x:Bind Store.BannerTitle, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
+                        <TextBlock Text="{x:Bind Store.BannerText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" MaxLines="1" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                     <Button Grid.Column="2" Click="CancelReply_Click" Padding="8,4" Background="Transparent" BorderThickness="0"
-                            ToolTipService.ToolTip="Cancel Reply (Esc)" AutomationProperties.Name="Cancel Reply">
+                            ToolTipService.ToolTip="Cancel (Esc)" AutomationProperties.Name="Cancel">
                         <FontIcon Glyph="&#xE711;" FontSize="10" />
                     </Button>
                 </Grid>

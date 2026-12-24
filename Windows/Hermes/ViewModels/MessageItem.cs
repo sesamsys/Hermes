@@ -55,6 +55,16 @@ public sealed class MessageItem : Observable
     /// <summary>A photo on its own has no text bubble.</summary>
     public Visibility TextVisibility => Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string Status { get => _status; private set { if (Set(ref _status, value)) Changed(nameof(StatusVisibility)); } }
+
+    /// <summary>"Edited"'s tooltip: the earlier versions, newest first (null when there are none).</summary>
+    public string? EarlierVersions { get => _earlier; private set => Set(ref _earlier, value); }
+    private string? _earlier;
+
+    /// <summary>Yours, on Messenger, with text: can be edited (Messenger also limits it to 15 minutes and five times).</summary>
+    public bool CanEdit => IsFromMe && CanAct && Message.Text.Length > 0;
+
+    /// <summary>Yours and on Messenger: can be unsent.</summary>
+    public bool CanUnsend => IsFromMe && CanAct;
     public Visibility StatusVisibility => Status.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string Reactions { get => _reactions; private set { if (Set(ref _reactions, value)) Changed(nameof(ReactionsVisibility)); } }
     public Visibility ReactionsVisibility => Reactions.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -80,6 +90,9 @@ public sealed class MessageItem : Observable
             "failed" => "Not delivered",
             _ => message.IsEdited && !message.IsUnsent ? "Edited" : "",
         };
+        EarlierVersions = message.IsEdited && !message.IsUnsent && message.PreviousTexts is { Count: > 0 } earlier
+            ? "Earlier versions:\n" + string.Join("\n", Enumerable.Reverse(earlier).Select(t => "• " + t.ReplaceLineEndings(" ")))
+            : null;
         var groups = message.Reactions.GroupBy(r => r.Emoji).ToList();
         Reactions = string.Join(" ", groups.Select(g => g.Count() > 1 ? $"{g.Key} {g.Count()}" : g.Key));
         ReactionsDetail = string.Join("\n", groups.Select(g => $"{g.Key} {string.Join(", ", g.Select(r => _nameOf(r.SenderId)))}"));

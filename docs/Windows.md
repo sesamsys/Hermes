@@ -134,6 +134,11 @@ GIF files animate in the chat (WinUI's `BitmapImage` plays them).
   and Other Reaction… (any emoji; Win+. opens Windows' emoji panel). Not for messages that
   are sending, failed or unsent. Reply shows a banner above the message field (× or Escape
   cancels) and sends `replyTo`. Hovering the reactions under a message shows who reacted.
+  Your own messages also have **Edit** (and **Ctrl+E** edits your last one): the text goes
+  into the message field under an "Editing message" banner; Enter saves (`messages.edit`),
+  Escape cancels, and either way what you were writing comes back. A refused edit explains
+  Messenger's limits (15 minutes after sending, five times). **Unsend…** asks first, then
+  removes it for everyone (`messages.unsend`). Hovering "Edited" shows the earlier versions.
 - **Notifications** (`Core/Notifier.cs`, Windows App SDK `AppNotificationManager`, registered
   as "Hermes" with its icon, since the app isn't packaged): new messages from others and
   reactions to yours, with the sender's picture, Reply (a text field) and Mark as Read; a
@@ -149,7 +154,7 @@ GIF files animate in the chat (WinUI's `BitmapImage` plays them).
   a packaged app). Shown only while "Show badges on taskbar apps" is on in Windows settings.
 
 Not in it yet: playing GIFs that Messenger sends as MP4 videos in the chat itself (a play
-button; they play in the viewer), voice message playback in the chat, link previews' pictures, recent reactions in the menu, @mentions, pinning, edit and unsend, Find in Chat, group chats from New Chat,
+button; they play in the viewer), voice message playback in the chat, link previews' pictures, recent reactions in the menu, @mentions, pinning, Find in Chat, group chats from New Chat,
 chat themes, read pictures, chats in their own windows, multiple accounts, logging out.
 
 ### Testing it
@@ -168,7 +173,8 @@ Get-Content "$env:APPDATA\Hermes\core.log" -Tail 5000 | ForEach-Object { try { $
 
 Useful lines: `opened chat … N messages`, `closed chat …` (only when you pick another chat),
 `history.fetch …: received N`, `pending … resolved as …`, `encrypted history ready: …`,
-`notification reply|markRead|open for …`, `reaction set on|removed from …`, `replying to …`.
+`notification reply|markRead|open for …`, `reaction set on|removed from …`, `replying to …`,
+`edited …`, `unsent …`.
 
 Notifications need a message from someone else (your own don't notify); with the chat open
 and the window in front, none is shown. Windows' Focus / Do not disturb hides them too.
@@ -251,7 +257,7 @@ URL to open by hand). Firefox isn't supported yet (it registers hosts under
 
 | Part | Work |
 |---|---|
-| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Next: edit and unsend, Find in Chat. |
+| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Next: Find in Chat, then the rest of the Mac's chat actions (mute, mark unread, delete, pin). |
 | Key storage | `device.json`, `e2ee.db` and the session rely on the profile folder's ACL. Consider an explicit owner-only ACL or DPAPI. |
 | Updates and installer | Sparkle → MSIX / Velopack / WinGet; the installer would also register the sign-in host. |
 | Firefox sign-in | A Firefox build of the extension and its host registration. |

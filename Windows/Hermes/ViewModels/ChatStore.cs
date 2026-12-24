@@ -219,6 +219,10 @@ public sealed class ChatStore : Observable
                     {
                         ReplyingTo = null;
                     }
+                    if (_editing == item)
+                    {
+                        Editing = null;
+                    }
                     Messages.Remove(item);
                 }
                 break;
@@ -728,36 +732,109 @@ public sealed class ChatStore : Observable
     }
 
     private MessageItem? _replyingTo;
+    private MessageItem? _editing;
 
     /// <summary>The message the next one you send replies to, if any.</summary>
     public MessageItem? ReplyingTo
     {
         get => _replyingTo;
-        private set
-        {
-            if (Set(ref _replyingTo, value))
-            {
-                Changed(nameof(ReplyTitle));
-                Changed(nameof(ReplyText));
-            }
-        }
+        private set { if (Set(ref _replyingTo, value)) BannerChanged(); }
     }
 
-    public string ReplyTitle => _replyingTo is { } m ? "Replying to " + (m.IsFromMe ? "yourself" : NameOf(m.Message.SenderId)) : "";
-    public string ReplyText => _replyingTo is { } m
-        ? m.Message.Text is { Length: > 0 } t ? t.ReplaceLineEndings(" ")
-        : m.Message.Attachments.FirstOrDefault() is { } a ? Formatting.AttachmentLabel(a) : ""
+    /// <summary>Your message being edited in the message field, if any (sending saves it).</summary>
+    public MessageItem? Editing
+    {
+        get => _editing;
+        private set { if (Set(ref _editing, value)) BannerChanged(); }
+    }
+
+    // The banner above the message field: replying or editing (never both).
+    public bool HasBanner => _replyingTo is not null || _editing is not null;
+    public string BannerGlyph => _editing is not null ? "\uE70F" : "\uE97A";
+    public string BannerTitle => _editing is not null ? "Editing message"
+        : _replyingTo is { } m ? "Replying to " + (m.IsFromMe ? "yourself" : NameOf(m.Message.SenderId)) : "";
+    public string BannerText => (_editing ?? _replyingTo) is { } message
+        ? message.Message.Text is { Length: > 0 } t ? t.ReplaceLineEndings(" ")
+        : message.Message.Attachments.FirstOrDefault() is { } a ? Formatting.AttachmentLabel(a) : ""
         : "";
+
+    private void BannerChanged()
+    {
+        Changed(nameof(HasBanner));
+        Changed(nameof(BannerGlyph));
+        Changed(nameof(BannerTitle));
+        Changed(nameof(BannerText));
+    }
 
     public void StartReply(MessageItem message)
     {
         if (message.CanAct)
         {
+            Editing = null;
             ReplyingTo = message;
         }
     }
 
     public void CancelReply() => ReplyingTo = null;
+
+    /// <summary>Ctrl+E: the last message you sent that can be edited.</summary>
+    public MessageItem? LastEditable() => Messages.LastOrDefault(m => m.CanEdit);
+
+    public void StartEdit(MessageItem message)
+    {
+        if (message.CanEdit)
+        {
+            ReplyingTo = null;
+            Editing = message;
+        }
+    }
+
+    public void CancelEdit() => Editing = null;
+
+    /// <summary>Saves the edit (Messenger allows 15 minutes after sending, five times). Returns an error to show, or null.</summary>
+    public async Task<string?> SaveEdit(MessageItem message, string text)
+    {
+        Editing = null;
+        if (_open is not { } item || text.Length == 0 || text == message.Message.Text)
+        {
+            return null;
+        }
+        try
+        {
+            // The edited message comes back as a "message" event.
+            await _core.Call("messages.edit", new { threadID = item.Id, messageID = message.Id, text });
+            _core.Log($"Windows: edited {message.Id}");
+            return null;
+        }
+        catch (CoreException e)
+        {
+            _core.Log($"Windows: editing {message.Id} failed: {e.Message}");
+            return e.Message;
+        }
+    }
+
+    /// <summary>Removes your message for everyone (asked first by the view).</summary>
+    public async Task Unsend(MessageItem message)
+    {
+        if (!message.CanUnsend || _open is not { } item)
+        {
+            return;
+        }
+        if (_editing == message)
+        {
+            Editing = null;
+        }
+        try
+        {
+            await _core.Call("messages.unsend", new { threadID = item.Id, messageID = message.Id });
+            _core.Log($"Windows: unsent {message.Id}");
+        }
+        catch (CoreException e)
+        {
+            _core.Log($"Windows: unsending {message.Id} failed: {e.Message}");
+            Error = "Couldn't unsend the message: " + e.Message;
+        }
+    }
 
     public async Task Send(string text)
     {
@@ -873,6 +950,7 @@ public sealed class ChatStore : Observable
         }
         OpenChat = null;
         ReplyingTo = null;
+        Editing = null;
         Messages.Clear();
         _storedMore = false;
         HasMoreMessages = false;

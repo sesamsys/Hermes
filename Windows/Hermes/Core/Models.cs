@@ -134,6 +134,8 @@ public sealed class ChatMessage
     [JsonPropertyName("isUnsent")] public bool IsUnsent { get; set; }
     [JsonPropertyName("isEdited")] public bool IsEdited { get; set; }
     [JsonPropertyName("pendingID")] public string? PendingId { get; set; }
+    /// <summary>Earlier versions of an edited message (oldest first), as far as Hermes saw them.</summary>
+    [JsonPropertyName("previousTexts")] public List<string>? PreviousTexts { get; set; }
 }
 
 public sealed class MessagesPage

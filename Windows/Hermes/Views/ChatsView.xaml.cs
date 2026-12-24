@@ -238,10 +238,10 @@ public sealed partial class ChatsView : UserControl
 
     private void Compose_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key == VirtualKey.Escape && Store.ReplyingTo is not null)
+        if (e.Key == VirtualKey.Escape && Store.HasBanner)
         {
             e.Handled = true;
-            Store.CancelReply();
+            CancelBanner();
             return;
         }
         if (e.Key != VirtualKey.Enter)
@@ -261,6 +261,18 @@ public sealed partial class ChatsView : UserControl
 
     private async void Send()
     {
+        if (Store.Editing is { } edited)
+        {
+            // Enter saves the edit; what you were writing before comes back.
+            var newText = Compose.Text.Trim();
+            FinishEditing();
+            if (await Store.SaveEdit(edited, newText) is { } problem)
+            {
+                await ShowMessage("The message couldn't be edited",
+                    "Messenger only allows editing a message for 15 minutes after sending it, and only five times.\n\n" + problem);
+            }
+            return;
+        }
         var text = Compose.Text.Trim();
         var files = Staged.Select(f => f.Path).ToList();
         if (text.Length == 0 && files.Count == 0)
@@ -518,6 +530,14 @@ public sealed partial class ChatsView : UserControl
             {
                 Add("\uE711", $"Remove Reaction {custom}", () => _ = Store.React(message, custom));
             }
+            if (message.CanEdit)
+            {
+                Add("\uE70F", "Edit (Ctrl+E)", () => StartEditing(message));
+            }
+            if (message.CanUnsend)
+            {
+                Add("\uE74D", "Unsend…", () => DispatcherQueue.TryEnqueue(() => _ = ConfirmUnsend(message)));
+            }
         }
 
         var panel = new StackPanel { Spacing = 6 };
@@ -580,8 +600,88 @@ public sealed partial class ChatsView : UserControl
 
     private void CancelReply_Click(object sender, RoutedEventArgs e)
     {
-        Store.CancelReply();
+        CancelBanner();
         Compose.Focus(FocusState.Programmatic);
+    }
+
+    /// <summary>Stops replying, or editing (putting back what you were writing).</summary>
+    private void CancelBanner()
+    {
+        if (Store.Editing is not null)
+        {
+            FinishEditing();
+        }
+        else
+        {
+            Store.CancelReply();
+        }
+    }
+
+    // MARK: - Editing (Ctrl+E) and unsending
+
+    private string? _draftBeforeEditing;
+
+    private void Edit_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        if (Store.LastEditable() is { } message)
+        {
+            StartEditing(message);
+        }
+    }
+
+    /// <summary>The message's text goes into the message field; Enter saves it, Escape cancels (startEditing on macOS).</summary>
+    private void StartEditing(MessageItem message)
+    {
+        if (Store.Editing is null)
+        {
+            _draftBeforeEditing = Compose.Text;
+        }
+        Store.StartEdit(message);
+        Compose.Text = message.Message.Text;
+        Compose.SelectionStart = Compose.Text.Length;
+        Compose.Focus(FocusState.Programmatic);
+    }
+
+    private void FinishEditing()
+    {
+        Store.CancelEdit();
+        Compose.Text = _draftBeforeEditing ?? "";
+        Compose.SelectionStart = Compose.Text.Length;
+        _draftBeforeEditing = null;
+    }
+
+    private async Task ConfirmUnsend(MessageItem message)
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = "Unsend this message?",
+            Content = "It will be removed for everyone in the chat.",
+            PrimaryButtonText = "Unsend",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        {
+            if (Store.Editing == message)
+            {
+                FinishEditing();
+            }
+            await Store.Unsend(message);
+        }
+    }
+
+    private async Task ShowMessage(string title, string text)
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = title,
+            Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
+            CloseButtonText = "OK",
+        };
+        await dialog.ShowAsync();
     }
 
     // MARK: - Attachments
@@ -625,6 +725,11 @@ public sealed partial class ChatsView : UserControl
 
     private void Compose_TextChanged(object sender, TextChangedEventArgs e)
     {
+        // Editing a sent message isn't typing a new one.
+        if (Store.Editing is not null)
+        {
+            return;
+        }
         var typing = Compose.Text.Length > 0;
         if (typing != _typing)
         {
