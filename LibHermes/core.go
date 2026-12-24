@@ -179,6 +179,19 @@ func (c *Core) selfID() string {
 	return ""
 }
 
+// SavedAccountID is the Facebook user ID of the account stored in the data folder,
+// also while its session is logged out, or "" if there's none. A host uses it to tell
+// signing in again (stage the session in browser-session.json and restart, keeping the
+// account's messages and keys) from a new account (Login, which starts afresh).
+func (c *Core) SavedAccountID() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.account != nil {
+		return c.account.ID
+	}
+	return ""
+}
+
 // currentCookies is the session's cookies, or nil when logged out.
 func (c *Core) currentCookies() *cookies.Cookies {
 	c.mu.Lock()

@@ -6,9 +6,10 @@
 //	stdin:  one JSON request per line, e.g. {"id":1,"method":"threads.list"}
 //	stdout: one JSON response or event per line (the same envelopes as the C bridge)
 //
-// When stdin closes, hermesd waits (up to drainTimeout) for the requests it has
-// already accepted to be answered, then exits. Its own errors go to stderr; the
-// library writes core.log in the data directory.
+// The library's methods are in LibHermes/rpc.go; hermesd adds browser sign-in
+// (signin.go). When stdin closes, hermesd waits (up to drainTimeout) for the
+// requests it has already accepted to be answered, then exits. Its own errors go
+// to stderr; the library writes core.log in the data directory.
 package main
 
 import (
@@ -16,6 +17,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sync"
@@ -42,18 +44,14 @@ func main() {
 	}
 
 	var pending outstanding
-	out := bufio.NewWriter(os.Stdout)
-	var outLock sync.Mutex
+	out := newOutput(os.Stdout)
 	core := libhermes.NewCore(*dataDir, func(data []byte) {
-		outLock.Lock()
-		_, _ = out.Write(data)
-		_ = out.WriteByte('\n')
-		_ = out.Flush()
-		outLock.Unlock()
+		out.write(data)
 		if id, ok := responseID(data); ok {
 			pending.answered(id)
 		}
 	})
+	signIn := newSignIn(core, *dataDir, out)
 
 	ready := make(chan struct{})
 	go core.Start(ready)
@@ -69,11 +67,15 @@ func main() {
 			continue
 		}
 		var head struct {
-			ID     int64  `json:"id"`
-			Method string `json:"method"`
+			ID     int64           `json:"id"`
+			Method string          `json:"method"`
+			Params json.RawMessage `json:"params"`
 		}
 		if err := json.Unmarshal(line, &head); err != nil || head.Method == "" {
 			fmt.Fprintln(os.Stderr, "hermesd: ignored an invalid request line")
+			continue
+		}
+		if signIn.handle(head.ID, head.Method, head.Params) {
 			continue
 		}
 		pending.add(head.ID)
@@ -84,9 +86,62 @@ func main() {
 	if err := scanner.Err(); err != nil {
 		fmt.Fprintln(os.Stderr, "hermesd: reading requests:", err)
 	}
+	signIn.stop()
 	if !pending.wait(drainTimeout) {
 		fmt.Fprintln(os.Stderr, "hermesd: exiting with unanswered requests")
 	}
+}
+
+// output writes one JSON object per line, from any goroutine.
+type output struct {
+	mu sync.Mutex
+	w  *bufio.Writer
+}
+
+func newOutput(w io.Writer) *output { return &output{w: bufio.NewWriter(w)} }
+
+func (o *output) write(data []byte) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	_, _ = o.w.Write(data)
+	_ = o.w.WriteByte('\n')
+	_ = o.w.Flush()
+}
+
+func (o *output) encode(value any) {
+	data, err := json.Marshal(value)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "hermesd: encoding output:", err)
+		return
+	}
+	o.write(data)
+}
+
+// response and event use the library's envelopes (LibHermes/events.go).
+func (o *output) response(id int64, result any, err error) {
+	env := struct {
+		Type   string `json:"type"`
+		ID     int64  `json:"id"`
+		Result any    `json:"result,omitempty"`
+		Error  string `json:"error,omitempty"`
+	}{Type: "response", ID: id}
+	switch {
+	case err != nil:
+		env.Error = err.Error()
+	case result == nil:
+		env.Result = struct{}{}
+	default:
+		env.Result = result
+	}
+	o.encode(env)
+}
+
+func (o *output) event(name string, data any) {
+	o.encode(struct {
+		Type  string `json:"type"`
+		Event string `json:"event"`
+		Data  any    `json:"data"`
+	}{"event", name, data})
 }
 
 // outstanding counts accepted requests by ID until their response is written.

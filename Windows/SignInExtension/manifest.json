@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Hermes Sign In",
+  "version": "1.0",
+  "description": "Connect your Facebook sign-in to Hermes automatically, only when you start signing in from Hermes.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA5jJAqA8DkHgQcCaSC8MSQk4Wni1FtiV691TeEWfAyytjpoPHN5kQV3bkmgAB3bLUR5zn56rMVdCcCUxTYYBoMlefwLnofganvxHJ1NPBAKmRKDL6FCdPEPWGPYaCwbbsmr52MXxrdKEwBV7LKNW/94/NYqIPNGrypnYZpOKPbwOUVhzfdK0+LcZm9m0VmBtS6igOs5Kuhlgj/X7U6ViSl+m55xHV+NXb7c5ZEj68eWEFyDzUHojEgiUui/Dxg+1Cr6aax9oUKvM6MiB3URjMJ4d+tGLxnir+Bg5qnHLqeUPyKUoWBXsJ4ej1oW6DvUqZ6aY6+tFzgxgKujGdB5GY3QIDAQAB",
+  "icons": {"128": "icon.png"},
+  "permissions": ["cookies", "nativeMessaging", "storage", "webNavigation"],
+  "host_permissions": ["https://*.facebook.com/*"],
+  "background": {"service_worker": "background.js"},
+  "content_scripts": [{"matches": ["https://*.facebook.com/*"], "js": ["signin.js"], "run_at": "document_idle"}]
+}
