@@ -351,6 +351,35 @@ public sealed class ChatStore : Observable
             .ToList();
     }
 
+    /// <summary>
+    /// Stored messages containing the text in every listed chat, newest first
+    /// (messages.searchAll; the macOS app has Spotlight for this). Older history still on
+    /// Messenger isn't searched. Also says whether there were more than <paramref name="limit"/>.
+    /// </summary>
+    public async Task<(List<MessageMatch> Matches, bool More)> FindMessages(string query, int limit = 100)
+    {
+        query = query.Trim();
+        if (query.Length == 0)
+        {
+            return ([], false);
+        }
+        try
+        {
+            var page = await _core.Call<MessagesPage>("messages.searchAll", new { text = query, limit });
+            var matches = (page?.Messages ?? [])
+                .Where(m => Find(m.ThreadId) is not null)
+                .Select(m => new MessageMatch(m, Find(m.ThreadId)!, query, Account?.Id))
+                .ToList();
+            _core.Log($"Windows: searched all chats: {matches.Count} messages found, more: {page?.HasMore == true}");
+            return (matches, page?.HasMore == true);
+        }
+        catch (CoreException e)
+        {
+            _core.Log("Windows: searching all chats failed: " + e.Message);
+            return ([], false);
+        }
+    }
+
     /// <summary>People to start a chat with: stored contacts first, then Messenger's own search.</summary>
     public async Task<List<Participant>> FindPeople(string query, bool includeMessenger)
     {

@@ -171,18 +171,10 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-            <AutoSuggestBox x:Name="ChatSearch" Grid.Row="2" Margin="12,0,12,8" PlaceholderText="Search chats (Ctrl+F)"
-                            QueryIcon="Find" TextMemberPath="Name" UpdateTextOnSelect="False"
-                            TextChanged="ChatSearch_TextChanged" QuerySubmitted="ChatSearch_QuerySubmitted">
-                <AutoSuggestBox.ItemTemplate>
-                    <DataTemplate x:DataType="vm:ConversationItem">
-                        <StackPanel Orientation="Horizontal" Spacing="10" Padding="0,4">
-                            <PersonPicture Width="28" Height="28" DisplayName="{x:Bind Name}" ProfilePicture="{x:Bind Avatar}" />
-                            <TextBlock Text="{x:Bind Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
-                    </DataTemplate>
-                </AutoSuggestBox.ItemTemplate>
-            </AutoSuggestBox>
+            <!-- Chats by name and messages in every chat; the results replace the list while there's text. -->
+            <AutoSuggestBox x:Name="ChatSearch" Grid.Row="2" Margin="12,0,12,8" PlaceholderText="Search chats and messages (Ctrl+F)"
+                            QueryIcon="Find" TextChanged="ChatSearch_TextChanged" QuerySubmitted="ChatSearch_QuerySubmitted"
+                            KeyDown="ChatSearch_KeyDown" />
             <InfoBar Grid.Row="1" Margin="12,0,12,8" Severity="Informational" IsClosable="True"
                      Title="Encrypted chats" Message="Restore their history with your Messenger PIN."
                      IsOpen="{x:Bind Store.HistoryNeedsPin, Mode=OneWay}">
@@ -209,6 +201,46 @@
             <ListView x:Name="ConversationList" Grid.Row="3" Padding="8,0,8,8"
                       ItemsSource="{x:Bind Store.Conversations}" ItemTemplate="{StaticResource ConversationTemplate}"
                       SelectionMode="Single" SelectionChanged="ConversationList_SelectionChanged" />
+
+            <!-- Search results: chats by name, then messages from every chat (newest first). -->
+            <ScrollViewer x:Name="SearchResultsPanel" Grid.Row="3" Visibility="Collapsed" Background="{ThemeResource LayerFillColorDefaultBrush}">
+                <StackPanel Padding="8,0,8,8" Spacing="4">
+                    <TextBlock x:Name="ChatResultsHeader" Text="Chats" Margin="12,4,0,0" Style="{StaticResource CaptionTextBlockStyle}"
+                               FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <ListView x:Name="ChatResults" ItemTemplate="{StaticResource ConversationTemplate}" SelectionMode="None"
+                              IsItemClickEnabled="True" ItemClick="ChatResult_Click" />
+                    <TextBlock x:Name="MessageResultsHeader" Text="Messages" Margin="12,8,0,0" Style="{StaticResource CaptionTextBlockStyle}"
+                               FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <ListView x:Name="MessageResults" SelectionMode="None" IsItemClickEnabled="True" ItemClick="MessageResult_Click">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="vm:MessageMatch">
+                                <Grid Padding="2,8" ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <PersonPicture Width="36" Height="36" DisplayName="{x:Bind ChatName}" ProfilePicture="{x:Bind Avatar}" />
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                        <Grid ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{x:Bind ChatName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="1" Text="{x:Bind Time}" Style="{StaticResource CaptionTextBlockStyle}"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                                        </Grid>
+                                        <TextBlock Text="{x:Bind Excerpt}" MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                                   Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                    <TextBlock x:Name="SearchNote" Margin="12,4,12,0" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                </StackPanel>
+            </ScrollViewer>
         </Grid>
 
         <!-- The open chat. Files dropped on it are added to the message. -->

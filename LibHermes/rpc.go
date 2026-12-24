@@ -264,6 +264,9 @@ func (c *Core) dispatch(req rpcRequest, received time.Time) (any, error) {
 		return c.messagesPage(c.store.ListMessages(p.ThreadID, p.Before, p.Limit), false), nil
 	case "messages.search":
 		return c.searchMessages(p.ThreadID, p.Text, p.Limit), nil
+	case "messages.searchAll":
+		// Every listed chat's stored messages, newest first (the Windows app's search box).
+		return c.searchAllMessages(p.Text, p.Limit), nil
 	case "messages.media":
 		return c.mediaMessages(p.ThreadID), nil
 	case "messages.pinned":

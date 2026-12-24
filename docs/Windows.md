@@ -44,7 +44,10 @@ copies. The repository keeps LF, so it isn't a real formatting problem.
 
 Tested by hand on Windows 11 with a real account:
 
-- **LibHermes builds, vets and passes its tests on Windows** (Go 1.27.5, amd64).
+- **LibHermes builds, vets and passes its tests on Windows** (Go 1.27.5, amd64). The port
+  added to it only what Windows needs and macOS doesn't use: `messages.searchAll`
+  (`search.go`, with `search_all_test.go`), `Core.SavedAccountID`, `browsersignin`, and the
+  `cmd/hermesd` and `cmd/hermes-signin` programs. The macOS build still compiles.
 - **`hermesd`** (`LibHermes/cmd/hermesd`) runs the library as a process: the C bridge's JSON
   over stdin/stdout.
 - **Browser sign-in for Edge and Chrome**: signing in from the app logs in and syncs.
@@ -116,7 +119,13 @@ What it does:
   Unmute (a bell with a slash in the row), View Profile (1:1), Block… (1:1), Rename Group…,
   Delete Chat…, Leave Group…; the ones that can't be undone ask first, with the Mac's wording.
   Not ported: Open in New Window (one window so far), and the Contacts items (macOS only).
-- **Ctrl+F** finds one of your chats by its name or a member's. **Ctrl+N** (the pencil) is
+- **The search box** above the chat list (Ctrl+F): while it has text, the list shows chats
+  whose name (or a member's) matches, and under them messages from every chat that contain
+  the text (`messages.searchAll`, newest first, at most 100; ignoring case and accents). On
+  macOS the box finds chats only, and Spotlight finds messages; Windows has no Spotlight, so
+  the core got `messages.searchAll` (only the Windows app uses it). Clicking a message opens
+  its chat with Find in Chat searching for the same text. Enter opens the first chat (or
+  message); Escape clears the box. Only stored messages are searched (what Hermes has loaded). **Ctrl+N** (the pencil) is
   New Chat: Messenger's people search, then the 1:1 chat (created if needed).
 - **Attachments** (`Core/MediaService.cs`, `ViewModels/AttachmentItem.cs`): photos, GIFs,
   stickers and video previews in the chat; files, voice messages, links, calls, polls and places
@@ -187,7 +196,8 @@ Useful lines: `opened chat … N messages`, `closed chat …` (only when you pic
 `history.fetch …: received N`, `pending … resolved as …`, `encrypted history ready: …`,
 `notification reply|markRead|open for …`, `reaction set on|removed from …`, `replying to …`,
 `edited …`, `unsent …`, `searched …: N found, M older pages fetched`, `marked … read|unread`,
-`muted|unmuted …`, `deleting|leaving|blocking|renaming … done|failed`.
+`muted|unmuted …`, `deleting|leaving|blocking|renaming … done|failed`,
+`searched all chats: N messages found`.
 
 Notifications need a message from someone else (your own don't notify); with the chat open
 and the window in front, none is shown. Windows' Focus / Do not disturb hides them too.

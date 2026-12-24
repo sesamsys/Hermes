@@ -111,6 +111,12 @@ public sealed partial class ChatsView : UserControl
         {
             return; // Another chat was chosen meanwhile.
         }
+        // Opened from a message the search box found: Find in Chat for the same text.
+        if (_findAfterOpen is { } findText)
+        {
+            _findAfterOpen = null;
+            StartFind(findText);
+        }
         ScrollToEnd();
         // Rows get their real heights as they're shown, which can move the end: go there again
         // once that has settled, and only then let scrolling to the top load older messages.
@@ -764,25 +770,118 @@ public sealed partial class ChatsView : UserControl
         ChatSearch.Focus(FocusState.Keyboard);
     }
 
-    private void ChatSearch_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
-    {
-        if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
-        {
-            sender.ItemsSource = Store.FindChats(sender.Text);
-        }
-    }
+    private int _listSearch; // which search box search is current
 
-    /// <summary>Enter opens the chosen chat, or the first one found.</summary>
-    private void ChatSearch_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    /// <summary>
+    /// Chats by name at once, then (after a pause in typing) messages from every chat. The
+    /// results replace the chat list while there's text.
+    /// </summary>
+    private async void ChatSearch_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
-        var chat = args.ChosenSuggestion as ConversationItem ?? Store.FindChats(args.QueryText).FirstOrDefault();
-        if (chat is null)
+        var search = ++_listSearch;
+        var query = sender.Text.Trim();
+        if (query.Length == 0)
+        {
+            EndListSearch();
+            return;
+        }
+        var chats = Store.FindChats(query);
+        ChatResults.ItemsSource = chats;
+        ChatResultsHeader.Visibility = ChatResults.Visibility = chats.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        SearchResultsPanel.Visibility = Visibility.Visible;
+        ConversationList.Visibility = Visibility.Collapsed;
+        SearchNote.Text = "Searching messages…";
+        await Task.Delay(300);
+        if (search != _listSearch)
         {
             return;
         }
-        sender.Text = "";
-        sender.ItemsSource = null;
+        var (messages, more) = await Store.FindMessages(query);
+        if (search != _listSearch)
+        {
+            return;
+        }
+        MessageResults.ItemsSource = messages;
+        MessageResultsHeader.Visibility = MessageResults.Visibility = messages.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        SearchNote.Text = (chats.Count, messages.Count) switch
+        {
+            (0, 0) => "No chats or messages found. Only messages Hermes has loaded are searched; Find in Chat (Ctrl+Shift+F) also looks further back in one chat.",
+            _ when more => $"The newest {messages.Count} messages found are shown. Only messages Hermes has loaded are searched.",
+            _ => "Only messages Hermes has loaded are searched; Find in Chat (Ctrl+Shift+F) also looks further back in one chat.",
+        };
+    }
+
+    /// <summary>Back to the chat list.</summary>
+    private void EndListSearch()
+    {
+        _listSearch++;
+        SearchResultsPanel.Visibility = Visibility.Collapsed;
+        ConversationList.Visibility = Visibility.Visible;
+        ChatResults.ItemsSource = null;
+        MessageResults.ItemsSource = null;
+    }
+
+    /// <summary>Enter opens the first chat found, or else the first message.</summary>
+    private void ChatSearch_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        if ((ChatResults.ItemsSource as List<ConversationItem>)?.FirstOrDefault() is { } chat)
+        {
+            OpenFromSearch(chat, null);
+        }
+        else if ((MessageResults.ItemsSource as List<MessageMatch>)?.FirstOrDefault() is { } match)
+        {
+            OpenFromSearch(match.Chat, sender.Text.Trim());
+        }
+    }
+
+    private void ChatSearch_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Escape && ChatSearch.Text.Length > 0)
+        {
+            e.Handled = true;
+            ChatSearch.Text = "";
+            EndListSearch();
+        }
+    }
+
+    private void ChatResult_Click(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is ConversationItem chat)
+        {
+            OpenFromSearch(chat, null);
+        }
+    }
+
+    /// <summary>A message found: its chat, with Find in Chat searching for the same text there.</summary>
+    private void MessageResult_Click(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is MessageMatch match)
+        {
+            OpenFromSearch(match.Chat, ChatSearch.Text.Trim());
+        }
+    }
+
+    private string? _findAfterOpen;
+
+    private void OpenFromSearch(ConversationItem chat, string? findText)
+    {
+        ChatSearch.Text = "";
+        EndListSearch();
+        if (findText is { Length: > 0 } && Store.OpenChat == chat)
+        {
+            StartFind(findText); // Already open: no selection change to wait for.
+            return;
+        }
+        _findAfterOpen = findText;
         Show(chat);
+    }
+
+    /// <summary>Find in Chat with the text, as if typed.</summary>
+    private void StartFind(string text)
+    {
+        OpenFind();
+        FindText.Text = text;
+        FindText.SelectionStart = text.Length;
     }
 
     /// <summary>Selects the chat in the list (which opens it) and scrolls the list to it.</summary>

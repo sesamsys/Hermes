@@ -107,6 +107,11 @@ native call banner, whose buttons open Messenger or dismiss the banner. Dismiss
 does not decline the remote call. No embedded browser or Safari Apple Events remain. The Safari extension is used only
 for sign-in; history, discovery and themes stay native.
 
+The Windows app (`windows-port` branch, `../docs/Windows.md`) also uses
+`messages.searchAll` `{text, limit?}` → `{messages, hasMore}`: stored messages containing
+the text in every listed chat, newest first (at most 500; ignoring case and accents). The
+macOS app doesn't need it (Spotlight searches messages there).
+
 ## Validation
 
 ```sh
