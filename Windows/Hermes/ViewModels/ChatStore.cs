@@ -72,10 +72,19 @@ public sealed class ChatStore : Observable
         get => _open;
         private set
         {
+            var previous = _open;
             if (Set(ref _open, value))
             {
                 Changed(nameof(HasOpenChat));
                 Changed(nameof(OpenChatHasPins));
+                Changed(nameof(OpenChatIsRequest));
+                Changed(nameof(ShowCompose));
+                Changed(nameof(RequestInfo));
+                // Under Unread, the chat you read stays until you open another.
+                if (_filter == ChatFilter.Unread && previous is not null)
+                {
+                    Place(Shown, previous, Includes(previous));
+                }
             }
         }
     }
@@ -103,7 +112,11 @@ public sealed class ChatStore : Observable
     public event Action<ConversationItem>? OpenRequested;
 
     /// <summary>A chat in the list, by its ID.</summary>
+    /// <summary>One of your chats by its ID (not a message request: see <see cref="FindAny"/>).</summary>
     public ConversationItem? Find(string threadId) => _conversations.GetValueOrDefault(threadId);
+
+    /// <summary>A chat or a message request by its ID.</summary>
+    public ConversationItem? FindAny(string threadId) => Find(threadId) ?? _requests.GetValueOrDefault(threadId);
 
     /// <summary>Whether the chat is on screen: open, with the window in front.</summary>
     public bool IsShowing(string threadId) => IsActive && _open?.Id == threadId;
@@ -287,44 +300,78 @@ public sealed class ChatStore : Observable
     /// <summary>For views to log what they show (IDs and counts only).</summary>
     public void LogView(string text) => _core.Log(text);
 
+    /// <summary>
+    /// A chat from the core. Your chats are in <see cref="Conversations"/> (search, badge,
+    /// notifications); message requests are kept apart; <see cref="Shown"/> is what the
+    /// list shows for the filter. A request that's accepted (or a chat moved to requests)
+    /// keeps its item, so the open chat stays open.
+    /// </summary>
     private void Upsert(Conversation conversation)
     {
-        // Message requests aren't in the chat list.
-        if (!string.IsNullOrEmpty(conversation.RequestList))
+        var isRequest = !string.IsNullOrEmpty(conversation.RequestList);
+        if (_conversations.Remove(conversation.Id, out var item) | _requests.Remove(conversation.Id, out var request))
         {
-            Remove(conversation.Id);
-            return;
-        }
-        if (_conversations.TryGetValue(conversation.Id, out var item))
-        {
+            item ??= request!;
             item.Update(conversation, Account?.Id);
             if (item == _open)
             {
                 Changed(nameof(OpenChatHasPins)); // Pinned or unpinned here or elsewhere.
-            }
-            // Only when its place changes: the list loses its selection when the selected
-            // chat moves (ChatsView selects it again).
-            var from = Conversations.IndexOf(item);
-            var to = SortedIndex(conversation.LastActivity, except: item);
-            if (from >= 0 && to != from)
-            {
-                Conversations.Move(from, to);
+                Changed(nameof(OpenChatIsRequest));
+                Changed(nameof(ShowCompose));
+                Changed(nameof(RequestInfo));
             }
         }
         else
         {
             item = new ConversationItem(conversation, Account?.Id);
-            _conversations[conversation.Id] = item;
-            Conversations.Insert(SortedIndex(conversation.LastActivity, except: null), item);
         }
+        if (isRequest)
+        {
+            _requests[conversation.Id] = item;
+            Conversations.Remove(item);
+        }
+        else
+        {
+            _conversations[conversation.Id] = item;
+            Place(Conversations, item, include: true);
+        }
+        Place(Shown, item, Includes(item));
+        Changed(nameof(ShownEmptyText));
         ConversationsChanged?.Invoke();
     }
 
+    /// <summary>
+    /// Puts the chat at its place in the list (newest first), or takes it out. Only moves it
+    /// when its place changes: the list loses its selection when the selected chat moves
+    /// (ChatsView selects it again).
+    /// </summary>
+    private static void Place(ObservableCollection<ConversationItem> list, ConversationItem item, bool include)
+    {
+        var from = list.IndexOf(item);
+        if (!include)
+        {
+            if (from >= 0)
+            {
+                list.RemoveAt(from);
+            }
+            return;
+        }
+        var to = SortedIndex(list, item.LastActivity, except: item);
+        if (from < 0)
+        {
+            list.Insert(to, item);
+        }
+        else if (to != from)
+        {
+            list.Move(from, to);
+        }
+    }
+
     /// <summary>Where a chat goes in the list (newest first), counted without <paramref name="except"/>.</summary>
-    private int SortedIndex(long lastActivity, ConversationItem? except)
+    private static int SortedIndex(ObservableCollection<ConversationItem> list, long lastActivity, ConversationItem? except)
     {
         var index = 0;
-        foreach (var other in Conversations)
+        foreach (var other in list)
         {
             if (other == except)
             {
@@ -337,6 +384,165 @@ public sealed class ChatStore : Observable
             index++;
         }
         return index;
+    }
+
+    // MARK: - The list's filter and message requests
+
+    private readonly Dictionary<string, ConversationItem> _requests = [];
+    private ChatFilter _filter = ChatFilter.All;
+    private string _requestTab = RequestTabs.MayKnow;
+    private bool _loadingRequests;
+
+    /// <summary>What the chat list shows: the filter's chats, newest first.</summary>
+    public ObservableCollection<ConversationItem> Shown { get; } = [];
+
+    public ChatFilter Filter
+    {
+        get => _filter;
+        set
+        {
+            if (!Set(ref _filter, value))
+            {
+                return;
+            }
+            Changed(nameof(FilterTitle));
+            Changed(nameof(ShowsRequests));
+            RebuildShown();
+            if (value == ChatFilter.Requests)
+            {
+                _ = LoadRequests(more: false);
+            }
+        }
+    }
+
+    public string FilterTitle => _filter switch
+    {
+        ChatFilter.Unread => "Unread",
+        ChatFilter.Messages => "Messages",
+        ChatFilter.Groups => "Groups",
+        ChatFilter.Marketplace => "Marketplace",
+        ChatFilter.Requests => "Requests",
+        _ => "Chats",
+    };
+
+    public bool ShowsRequests => _filter == ChatFilter.Requests;
+
+    /// <summary>"mayKnow" (You May Know) or "spam".</summary>
+    public string RequestTab
+    {
+        get => _requestTab;
+        set
+        {
+            if (Set(ref _requestTab, value))
+            {
+                RebuildShown();
+                _ = LoadRequests(more: false);
+            }
+        }
+    }
+
+    /// <summary>What an empty list says.</summary>
+    public string ShownEmptyText => Shown.Count > 0 || State.Length == 0 ? "" : _filter switch
+    {
+        ChatFilter.Requests => "No message requests",
+        ChatFilter.Unread => "No unread chats",
+        ChatFilter.All => "",
+        _ => "No chats",
+    };
+
+    /// <summary>The filter's chats (ConversationFilter.includes on macOS). Under Unread, the open chat stays while you read it.</summary>
+    private bool Includes(ConversationItem item)
+    {
+        var conversation = item.Conversation;
+        var isRequest = !string.IsNullOrEmpty(conversation.RequestList);
+        if (_filter == ChatFilter.Requests)
+        {
+            return isRequest && conversation.RequestList == _requestTab;
+        }
+        if (isRequest)
+        {
+            return false;
+        }
+        return _filter switch
+        {
+            ChatFilter.Unread => item.IsUnread || item == _open,
+            ChatFilter.Messages => !conversation.IsGroup && !conversation.IsMarketplace,
+            ChatFilter.Groups => conversation.IsGroup && !conversation.IsMarketplace,
+            ChatFilter.Marketplace => conversation.IsMarketplace,
+            _ => true,
+        };
+    }
+
+    private void RebuildShown()
+    {
+        Shown.Clear();
+        foreach (var item in _conversations.Values.Concat(_requests.Values).Where(Includes).OrderByDescending(i => i.LastActivity))
+        {
+            Shown.Add(item);
+        }
+        Changed(nameof(ShownEmptyText));
+    }
+
+    /// <summary>A page of the tab's requests from Messenger (the newest, or the next); they arrive as "thread" events.</summary>
+    public async Task LoadRequests(bool more)
+    {
+        if (_loadingRequests)
+        {
+            return;
+        }
+        _loadingRequests = true;
+        try
+        {
+            await _core.Call("requests.load", new { requestList = _requestTab, more });
+            _core.Log($"Windows: loaded {(more ? "more" : "the newest")} {_requestTab} requests; {_requests.Count} requests known");
+        }
+        catch (CoreException e)
+        {
+            _core.Log($"Windows: loading {_requestTab} requests failed: {e.Message}");
+        }
+        finally
+        {
+            _loadingRequests = false;
+            Changed(nameof(ShownEmptyText));
+        }
+    }
+
+    public bool OpenChatIsRequest => !string.IsNullOrEmpty(_open?.Conversation.RequestList);
+
+    /// <summary>The message field, or (for a request) Block / Delete / Accept.</summary>
+    public bool ShowCompose => _open is not null && !OpenChatIsRequest;
+
+    /// <summary>Under a request: what accepting it means (requestInfo on macOS).</summary>
+    public string RequestInfo => _open is not { } chat ? "" : chat.Conversation.IsGroup
+        ? "If you accept, the chat moves to your chats, and its members can see when you've read their messages."
+        : $"If you accept, {RequestSender(chat)?.Name ?? chat.Name} can also call you and see info like your Active status and when you've read their messages.";
+
+    /// <summary>The person who wrote (a 1:1 request's other participant).</summary>
+    public Participant? RequestSender(ConversationItem chat) =>
+        chat.Conversation.Participants.FirstOrDefault(p => p.Id != Account?.Id);
+
+    /// <summary>Accepts the open request: it moves to your chats (the list shows All with it).</summary>
+    public async Task<ConversationItem?> AcceptRequest()
+    {
+        if (_open is not { } chat || !OpenChatIsRequest)
+        {
+            return null;
+        }
+        if (!await ChatAction("requests.accept", new { threadID = chat.Id }, $"accepting {chat.Id}"))
+        {
+            return null;
+        }
+        Filter = ChatFilter.All;
+        return chat;
+    }
+
+    /// <summary>Blocks the request's sender and deletes the request (blockRequest on macOS).</summary>
+    public async Task BlockRequest(ConversationItem chat)
+    {
+        if (RequestSender(chat) is { } person && await ChatAction("users.block", new { userID = person.Id }, $"blocking {person.Id}"))
+        {
+            await DeleteChat(chat);
+        }
     }
 
     // MARK: - Finding chats and people
@@ -432,19 +638,22 @@ public sealed class ChatStore : Observable
     }
 
     /// <summary>Whether the chat is (still) in the list, also while it's being moved.</summary>
-    public bool IsListed(ConversationItem item) => _conversations.TryGetValue(item.Id, out var listed) && listed == item;
+    public bool IsListed(ConversationItem item) => Shown.Contains(item);
 
     private void Remove(string threadId)
     {
-        if (!_conversations.Remove(threadId, out var item))
+        if (!(_conversations.Remove(threadId, out var item) | _requests.Remove(threadId, out var request)))
         {
             return;
         }
+        item ??= request!;
         Conversations.Remove(item);
+        Shown.Remove(item);
         if (_open == item)
         {
             Close();
         }
+        Changed(nameof(ShownEmptyText));
         ConversationsChanged?.Invoke();
     }
 
@@ -459,7 +668,9 @@ public sealed class ChatStore : Observable
     {
         Close();
         _conversations.Clear();
+        _requests.Clear();
         Conversations.Clear();
+        Shown.Clear();
         Account = null;
         _threadsRequested = false;
         _history = null;
@@ -1243,7 +1454,7 @@ public sealed class ChatStore : Observable
 
     public void SetTyping(bool isTyping)
     {
-        if (_open is { } item)
+        if (_open is { } item && !OpenChatIsRequest)
         {
             _core.Post("threads.typing", new { threadID = item.Id, isTyping });
         }
@@ -1270,7 +1481,8 @@ public sealed class ChatStore : Observable
 
     private void MarkOpenChatRead()
     {
-        if (_open is { } item && IsActive && item.Conversation.UnreadCount > 0 && _keptUnread != item.Id)
+        // A request isn't read by opening it: the sender doesn't learn you looked.
+        if (_open is { } item && IsActive && item.Conversation.UnreadCount > 0 && _keptUnread != item.Id && !OpenChatIsRequest)
         {
             _core.Post("threads.markRead", new { threadID = item.Id });
         }
@@ -1308,7 +1520,7 @@ public sealed class ChatStore : Observable
         if (!message.IsFromMe && !historical)
         {
             ClearTyping(message.SenderId);
-            if (IsActive && _keptUnread != message.ThreadId)
+            if (IsActive && _keptUnread != message.ThreadId && !OpenChatIsRequest)
             {
                 _core.Post("threads.markRead", new { threadID = message.ThreadId });
             }

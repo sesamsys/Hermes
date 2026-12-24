@@ -36,6 +36,7 @@ public sealed class Conversation
     [JsonPropertyName("isGroup")] public bool IsGroup { get; set; }
     [JsonPropertyName("isEncrypted")] public bool IsEncrypted { get; set; }
     [JsonPropertyName("isMuted")] public bool IsMuted { get; set; }
+    [JsonPropertyName("isMarketplace")] public bool IsMarketplace { get; set; }
     /// <summary>A message request: "mayKnow" or "spam". Not shown in the chat list.</summary>
     [JsonPropertyName("requestList")] public string? RequestList { get; set; }
     [JsonPropertyName("participants")] public List<Participant> Participants { get; set; } = [];
@@ -145,6 +146,16 @@ public sealed class MessagesPage
 {
     [JsonPropertyName("messages")] public List<ChatMessage> Messages { get; set; } = [];
     [JsonPropertyName("hasMore")] public bool HasMore { get; set; }
+}
+
+/// <summary>The chat list's filters (ConversationFilter on macOS).</summary>
+public enum ChatFilter { All, Unread, Messages, Groups, Marketplace, Requests }
+
+/// <summary>Messenger's two request lists (requests.load's requestList, a chat's requestList).</summary>
+public static class RequestTabs
+{
+    public const string MayKnow = "mayKnow";
+    public const string Spam = "spam";
 }
 
 public static class ConnectionState

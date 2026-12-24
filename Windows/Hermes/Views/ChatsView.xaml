@@ -192,8 +192,35 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Spacing="2">
-                    <TextBlock Text="Chats" Style="{StaticResource SubtitleTextBlockStyle}" />
-                    <TextBlock Text="{x:Bind Store.StatusText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
+                    <!-- The list's filter (ConversationFilter on macOS): its name is the title. -->
+                    <DropDownButton Padding="4,2" Background="Transparent" BorderThickness="0"
+                                    ToolTipService.ToolTip="Show" AutomationProperties.Name="Chat list filter">
+                        <TextBlock Text="{x:Bind Store.FilterTitle, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" />
+                        <DropDownButton.Flyout>
+                            <MenuFlyout x:Name="FilterMenu" Placement="BottomEdgeAlignedLeft" Opening="FilterMenu_Opening">
+                                <RadioMenuFlyoutItem Text="All" Tag="All" GroupName="filter" Click="Filter_Click">
+                                    <RadioMenuFlyoutItem.Icon><FontIcon Glyph="&#xE8BD;" /></RadioMenuFlyoutItem.Icon>
+                                </RadioMenuFlyoutItem>
+                                <RadioMenuFlyoutItem Text="Unread" Tag="Unread" GroupName="filter" Click="Filter_Click">
+                                    <RadioMenuFlyoutItem.Icon><FontIcon Glyph="&#xE715;" /></RadioMenuFlyoutItem.Icon>
+                                </RadioMenuFlyoutItem>
+                                <RadioMenuFlyoutItem Text="Messages" Tag="Messages" GroupName="filter" Click="Filter_Click">
+                                    <RadioMenuFlyoutItem.Icon><FontIcon Glyph="&#xE77B;" /></RadioMenuFlyoutItem.Icon>
+                                </RadioMenuFlyoutItem>
+                                <RadioMenuFlyoutItem Text="Groups" Tag="Groups" GroupName="filter" Click="Filter_Click">
+                                    <RadioMenuFlyoutItem.Icon><FontIcon Glyph="&#xE716;" /></RadioMenuFlyoutItem.Icon>
+                                </RadioMenuFlyoutItem>
+                                <RadioMenuFlyoutItem Text="Marketplace" Tag="Marketplace" GroupName="filter" Click="Filter_Click">
+                                    <RadioMenuFlyoutItem.Icon><FontIcon Glyph="&#xE719;" /></RadioMenuFlyoutItem.Icon>
+                                </RadioMenuFlyoutItem>
+                                <MenuFlyoutSeparator />
+                                <RadioMenuFlyoutItem Text="Requests" Tag="Requests" GroupName="filter" Click="Filter_Click">
+                                    <RadioMenuFlyoutItem.Icon><FontIcon Glyph="&#xE9CE;" /></RadioMenuFlyoutItem.Icon>
+                                </RadioMenuFlyoutItem>
+                            </MenuFlyout>
+                        </DropDownButton.Flyout>
+                    </DropDownButton>
+                    <TextBlock Text="{x:Bind Store.StatusText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Margin="4,0,0,0"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                Visibility="{x:Bind local:ChatsView.VisibleIfText(Store.StatusText), Mode=OneWay}" />
                 </StackPanel>
@@ -202,9 +229,23 @@
                     <FontIcon Glyph="&#xE70F;" FontSize="16" />
                 </Button>
             </Grid>
-            <ListView x:Name="ConversationList" Grid.Row="3" Padding="8,0,8,8"
-                      ItemsSource="{x:Bind Store.Conversations}" ItemTemplate="{StaticResource ConversationTemplate}"
-                      SelectionMode="Single" SelectionChanged="ConversationList_SelectionChanged" />
+            <Grid Grid.Row="3">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <!-- Requests: Messenger's two lists. -->
+                <SelectorBar x:Name="RequestTabsBar" Margin="8,0,8,4" SelectionChanged="RequestTabs_SelectionChanged"
+                             Visibility="{x:Bind Store.ShowsRequests, Mode=OneWay}">
+                    <SelectorBarItem Text="You May Know" Tag="mayKnow" IsSelected="True" />
+                    <SelectorBarItem Text="Spam" Tag="spam" />
+                </SelectorBar>
+                <ListView x:Name="ConversationList" Grid.Row="1" Padding="8,0,8,8"
+                          ItemsSource="{x:Bind Store.Shown}" ItemTemplate="{StaticResource ConversationTemplate}"
+                          SelectionMode="Single" SelectionChanged="ConversationList_SelectionChanged" />
+                <TextBlock Grid.Row="1" Text="{x:Bind Store.ShownEmptyText, Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" IsHitTestVisible="False" />
+            </Grid>
 
             <!-- Search results: chats by name, then messages from every chat (newest first). -->
             <ScrollViewer x:Name="SearchResultsPanel" Grid.Row="3" Visibility="Collapsed" Background="{ThemeResource LayerFillColorDefaultBrush}">
@@ -342,8 +383,19 @@
                        Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                        Visibility="{x:Bind local:ChatsView.VisibleIfText(Store.TypingText), Mode=OneWay}" />
 
+            <!-- A message request: you can't reply before accepting (ChatViewController+Requests on macOS). -->
+            <StackPanel Grid.Row="4" Padding="24,8,24,16" Spacing="10" Visibility="{x:Bind Store.OpenChatIsRequest, Mode=OneWay}">
+                <TextBlock Text="{x:Bind Store.RequestInfo, Mode=OneWay}" TextWrapping="Wrap" TextAlignment="Center"
+                           Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8">
+                    <Button Content="Block" Click="BlockRequest_Click" MinWidth="90" />
+                    <Button Content="Delete" Click="DeleteRequest_Click" MinWidth="90" />
+                    <Button Content="Accept" Click="AcceptRequest_Click" MinWidth="90" Style="{StaticResource AccentButtonStyle}" />
+                </StackPanel>
+            </StackPanel>
+
             <StackPanel Grid.Row="4" Padding="16,8,16,16" Spacing="8"
-                        Visibility="{x:Bind local:ChatsView.VisibleIfNotNull(Store.OpenChat), Mode=OneWay}">
+                        Visibility="{x:Bind Store.ShowCompose, Mode=OneWay}">
                 <!-- Replying to or editing a message: × or Escape cancels. -->
                 <Grid ColumnSpacing="8" Padding="12,6,4,6" CornerRadius="12" Background="{ThemeResource LayerFillColorDefaultBrush}"
                       BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1"

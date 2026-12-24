@@ -113,6 +113,17 @@ What it does:
   fetched page by page (`messages.fetchOlder`, at most 50 pages) and searched again after
   each: "3 found · searching older…". Escape or × goes back to the chat at its newest message.
   Right-click works on the matches.
+- **The list's filter** (the title above the list is a menu; `ConversationFilter` on macOS):
+  All, Unread (the open chat stays while you read it), Messages (1:1), Groups, Marketplace,
+  Requests. `ChatStore.Shown` is what the list shows, kept up to date as chats change (not
+  rebuilt, so the list keeps its place); `Conversations` stays your chats for search, the
+  badge and notifications. Changing the filter keeps the open chat open.
+- **Message requests** (the Requests filter; `ChatViewController+Requests` on macOS): You May
+  Know and Spam tabs, a page at a time from Messenger (`requests.load`, more as you scroll). A
+  request shows Block / Delete / Accept and what accepting means instead of the message field;
+  opening it doesn't mark it read or send typing (the sender doesn't learn you looked). Accept
+  (`requests.accept`) moves it to your chats and shows it there; Delete and Block ask first
+  (Block also deletes the request).
 - **A chat's menu** (right-click it in the list; `menuNeedsUpdate` on macOS): Open on Web
   (`threads.browserPath`, also for encrypted chats), Mark as Read / Unread (the core keeps
   "marked unread"; the open chat marked unread stays so until it's opened again), Mute /
@@ -202,7 +213,8 @@ Useful lines: `opened chat … N messages`, `closed chat …` (only when you pic
 `notification reply|markRead|open for …`, `reaction set on|removed from …`, `replying to …`,
 `edited …`, `unsent …`, `searched …: N found, M older pages fetched`, `marked … read|unread`,
 `muted|unmuted …`, `deleting|leaving|blocking|renaming … done|failed`,
-`searched all chats: N messages found`, `pinned|unpinned …`.
+`searched all chats: N messages found`, `pinned|unpinned …`, `loaded … requests`,
+`accepting … done`.
 
 Notifications need a message from someone else (your own don't notify); with the chat open
 and the window in front, none is shown. Windows' Focus / Do not disturb hides them too.
@@ -285,7 +297,7 @@ URL to open by hand). Firefox isn't supported yet (it registers hosts under
 
 | Part | Work |
 |---|---|
-| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Next: message requests, group members, a chat list filter (Unread, Groups). |
+| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Next: group members. |
 | Key storage | `device.json`, `e2ee.db` and the session rely on the profile folder's ACL. Consider an explicit owner-only ACL or DPAPI. |
 | Updates and installer | Sparkle → MSIX / Velopack / WinGet; the installer would also register the sign-in host. |
 | Firefox sign-in | A Firefox build of the extension and its host registration. |

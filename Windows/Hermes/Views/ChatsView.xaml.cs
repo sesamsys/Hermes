@@ -83,13 +83,14 @@ public sealed partial class ChatsView : UserControl
         {
             return; // Selected again after a move.
         }
-        if (selected is null && Store.OpenChat is { } open && Store.IsListed(open))
+        if (selected is null && Store.OpenChat is { } open)
         {
-            // The open chat moved in the list (a new message, read on another device), which
-            // drops the selection: keep it open, and select it again once it's back in the list.
+            // The open chat moved in the list (a new message, read on another device), or the
+            // filter changed: the selection drops, but the chat stays open, and is selected
+            // again if it's in the list.
             DispatcherQueue.TryEnqueue(() =>
             {
-                if (Store.OpenChat == open && ConversationList.SelectedItem is null)
+                if (Store.OpenChat == open && ConversationList.SelectedItem is null && Store.IsListed(open))
                 {
                     ConversationList.SelectedItem = open;
                     // Follow it to its new place (the top, after a message).
@@ -218,8 +219,15 @@ public sealed partial class ChatsView : UserControl
         _loadingMoreChats = true;
         try
         {
-            // New chats arrive as "thread" events.
-            await Store.LoadMoreThreads();
+            // New chats (or requests) arrive as "thread" events.
+            if (Store.ShowsRequests)
+            {
+                await Store.LoadRequests(more: true);
+            }
+            else
+            {
+                await Store.LoadMoreThreads();
+            }
         }
         catch (Core.CoreException)
         {
@@ -891,11 +899,96 @@ public sealed partial class ChatsView : UserControl
         FindText.SelectionStart = text.Length;
     }
 
-    /// <summary>Selects the chat in the list (which opens it) and scrolls the list to it.</summary>
+    /// <summary>
+    /// Selects the chat in the list (which opens it) and scrolls the list to it; if the filter
+    /// hides it, the list shows All (or its requests) first.
+    /// </summary>
     private void Show(ConversationItem chat)
     {
+        if (!Store.IsListed(chat))
+        {
+            if (chat.Conversation.RequestList is { Length: > 0 } list)
+            {
+                Store.Filter = ChatFilter.Requests;
+                Store.RequestTab = list;
+                SelectRequestTab(list);
+            }
+            else
+            {
+                Store.Filter = ChatFilter.All;
+            }
+        }
         ConversationList.SelectedItem = chat;
         ConversationList.ScrollIntoView(chat);
+    }
+
+    // MARK: - The list's filter and message requests
+
+    private void FilterMenu_Opening(object? sender, object e)
+    {
+        foreach (var item in FilterMenu.Items.OfType<RadioMenuFlyoutItem>())
+        {
+            item.IsChecked = item.Tag as string == Store.Filter.ToString();
+        }
+    }
+
+    private void Filter_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is string tag && Enum.TryParse<ChatFilter>(tag, out var filter))
+        {
+            Store.Filter = filter;
+        }
+    }
+
+    private void RequestTabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (sender.SelectedItem?.Tag is string tab)
+        {
+            Store.RequestTab = tab;
+        }
+    }
+
+    private void SelectRequestTab(string tab)
+    {
+        foreach (var item in RequestTabsBar.Items)
+        {
+            item.IsSelected = item.Tag as string == tab;
+        }
+    }
+
+    /// <summary>The chat moves to your chats, and the list shows it there (acceptRequest on macOS).</summary>
+    private async void AcceptRequest_Click(object sender, RoutedEventArgs e)
+    {
+        if (await Store.AcceptRequest() is { } chat)
+        {
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                Show(chat);
+                Compose.Focus(FocusState.Programmatic);
+            });
+        }
+    }
+
+    private void DeleteRequest_Click(object sender, RoutedEventArgs e)
+    {
+        if (Store.OpenChat is { } chat)
+        {
+            _ = Confirm("Delete this message request?", "The chat is deleted, and the sender isn't told.", "Delete",
+                () => Store.DeleteChat(chat));
+        }
+    }
+
+    private void BlockRequest_Click(object sender, RoutedEventArgs e)
+    {
+        if (Store.OpenChat is { } chat && Store.RequestSender(chat) is { } person)
+        {
+            _ = Confirm($"Block {person.Name}?", "They won't be able to message or call you on Messenger, and the request is deleted.",
+                "Block", async () =>
+                {
+                    await Store.BlockRequest(chat);
+                    return true;
+                });
+        }
     }
 
     // MARK: - A chat's menu (ConversationListViewController.menuNeedsUpdate on macOS)
