@@ -1,4 +1,6 @@
+using System.Collections.ObjectModel;
 using System.Collections.Specialized;
+using Windows.ApplicationModel.DataTransfer;
 using Hermes.ViewModels;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
@@ -31,6 +33,7 @@ public sealed partial class ChatsView : UserControl
         Store = store;
         InitializeComponent();
         Store.Messages.CollectionChanged += MessagesChanged;
+        Staged.CollectionChanged += (_, _) => StagedList.Visibility = Staged.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         MessageList.Loaded += (_, _) =>
         {
             if (_messageScroller is null && FindScroller(MessageList) is { } scroller)
@@ -50,6 +53,9 @@ public sealed partial class ChatsView : UserControl
     }
 
     public ChatStore Store { get; }
+
+    /// <summary>Files added to the message being written.</summary>
+    public ObservableCollection<StagedFile> Staged { get; } = [];
 
     // x:Bind helpers.
     public static bool HasText(string? text) => !string.IsNullOrEmpty(text);
@@ -81,6 +87,7 @@ public sealed partial class ChatsView : UserControl
         }
         StopTyping();
         Compose.Text = "";
+        Staged.Clear();
         var opening = ++_openCount;
         _settled = false;
         SetFollowEnd(true);
@@ -237,16 +244,161 @@ public sealed partial class ChatsView : UserControl
 
     private void Send_Click(object sender, RoutedEventArgs e) => Send();
 
-    private void Send()
+    private async void Send()
     {
         var text = Compose.Text.Trim();
-        if (text.Length == 0)
+        var files = Staged.Select(f => f.Path).ToList();
+        if (text.Length == 0 && files.Count == 0)
         {
             return;
         }
         Compose.Text = "";
+        Staged.Clear();
         StopTyping();
-        _ = Store.Send(text);
+        // The files first, then the text (as on macOS).
+        if (files.Count > 0)
+        {
+            await Store.SendFiles(files);
+        }
+        if (text.Length > 0)
+        {
+            await Store.Send(text);
+        }
+    }
+
+    // MARK: - Adding files
+
+    private void Stage(IEnumerable<string> paths)
+    {
+        foreach (var path in paths)
+        {
+            if (Staged.All(f => !string.Equals(f.Path, path, StringComparison.OrdinalIgnoreCase)))
+            {
+                Staged.Add(new StagedFile(path));
+            }
+        }
+        Compose.Focus(FocusState.Programmatic);
+    }
+
+    private void Unstage_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is StagedFile file)
+        {
+            Staged.Remove(file);
+        }
+    }
+
+    private async void Attach_Click(object sender, RoutedEventArgs e)
+    {
+        var picker = new Windows.Storage.Pickers.FileOpenPicker
+        {
+            SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.PicturesLibrary,
+        };
+        picker.FileTypeFilter.Add("*");
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, App.WindowHandle);
+        var files = await picker.PickMultipleFilesAsync();
+        Stage(files.Select(f => f.Path).Where(p => p.Length > 0));
+    }
+
+    private void Chat_DragOver(object sender, DragEventArgs e)
+    {
+        if (Store.OpenChat is not null && e.DataView.Contains(StandardDataFormats.StorageItems))
+        {
+            e.AcceptedOperation = DataPackageOperation.Copy;
+            e.DragUIOverride.Caption = "Add to message";
+        }
+    }
+
+    private async void Chat_Drop(object sender, DragEventArgs e)
+    {
+        if (Store.OpenChat is null || !e.DataView.Contains(StandardDataFormats.StorageItems))
+        {
+            return;
+        }
+        var deferral = e.GetDeferral();
+        try
+        {
+            var items = await e.DataView.GetStorageItemsAsync();
+            // Files only: a dropped folder isn't sent.
+            Stage(items.OfType<Windows.Storage.StorageFile>().Select(f => f.Path).Where(p => p.Length > 0));
+        }
+        finally
+        {
+            deferral.Complete();
+        }
+    }
+
+    /// <summary>Pasting files or a picture adds them to the message; text pastes as usual.</summary>
+    private async void Compose_Paste(object sender, TextControlPasteEventArgs e)
+    {
+        var content = Clipboard.GetContent();
+        var files = content.Contains(StandardDataFormats.StorageItems);
+        var picture = !files && content.Contains(StandardDataFormats.Bitmap) && !content.Contains(StandardDataFormats.Text);
+        if (!files && !picture)
+        {
+            return;
+        }
+        e.Handled = true;
+        try
+        {
+            if (files)
+            {
+                var items = await content.GetStorageItemsAsync();
+                Stage(items.OfType<Windows.Storage.StorageFile>().Select(f => f.Path).Where(p => p.Length > 0));
+            }
+            else
+            {
+                Stage([await Core.OutgoingMedia.SavePasted(await content.GetBitmapAsync())]);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+        {
+            Store.Error = "Couldn't paste it: " + ex.Message;
+        }
+    }
+
+    // MARK: - Attachments
+
+    private void Attachment_DataContextChanged(FrameworkElement sender, DataContextChangedEventArgs args)
+    {
+        // Pictures load once their message is shown.
+        if (args.NewValue is AttachmentItem item)
+        {
+            item.LoadPicture(sender.XamlRoot?.RasterizationScale ?? 1.5);
+        }
+    }
+
+    private void Attachment_Tapped(object sender, TappedRoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is AttachmentItem item)
+        {
+            e.Handled = true;
+            _ = Store.OpenAttachment(item);
+        }
+    }
+
+    private void AttachmentOpen_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is AttachmentItem item)
+        {
+            _ = Store.OpenAttachment(item);
+        }
+    }
+
+    private void AttachmentSave_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is AttachmentItem item)
+        {
+            _ = Store.SaveAttachment(item, App.WindowHandle);
+        }
+    }
+
+    private void AttachmentShow_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is AttachmentItem item)
+        {
+            _ = Store.ShowAttachmentInFolder(item);
+        }
     }
 
     private void Compose_TextChanged(object sender, TextChangedEventArgs e)

@@ -77,6 +77,8 @@ dotnet publish -c Release        # a folder to copy: bin\x64\Release\…\publish
 | `Core/HermesCore.cs` | Runs `hermesd.exe` and talks JSON lines to it; responses and events arrive on the UI thread in order (`CoreBridge.swift`) |
 | `Core/Models.cs` | The `api.go` shapes (`Models.swift`) |
 | `Core/SignInSupport.cs` | Whether the sign-in host is installed and the default browser is Edge or Chrome |
+| `Core/MediaService.cs`, `Core/OutgoingMedia.cs` | Attachments' files and pictures, opening them safely; files staged for sending (`ImageCache`, `ChatStore.localFile`, `OutgoingMedia.swift`) |
+| `ViewModels/AttachmentItem.cs`, `Views/StagedFile.cs` | An attachment in a message; a file added to the message being written (`AttachmentView`) |
 | `ViewModels/ChatStore.cs` | The state from the core's events: chat list, open chat, pending sends, typing (`ChatStore.swift`) |
 | `ViewModels/ChatStore.cs` (encrypted history part) | `history.status` / `.restore` / `.fetch` / `.older`, one at a time (`EncryptedHistoryImporter`) |
 | `ViewModels/ConversationItem.cs`, `MessageItem.cs`, `PersonItem.cs`, `Formatting.cs` | Rows, bubbles, people found, times and attachment labels |
@@ -98,11 +100,26 @@ What it does:
   the backup; scrolling up loads older pages.
 - **Ctrl+F** finds one of your chats by its name or a member's. **Ctrl+N** (the pencil) is
   New Chat: Messenger's people search, then the 1:1 chat (created if needed).
+- **Attachments** (`Core/MediaService.cs`, `ViewModels/AttachmentItem.cs`): photos, GIFs,
+  stickers and video previews in the chat; files, voice messages, links, calls, polls and places
+  as pills. Pictures come through `media.download` (which also decrypts encrypted chats' media
+  into `media\`), at most four at a time, and are kept in memory (the last 300).
+  - A click opens a link in the browser (`http`/`https` only), and a picture, video, audio,
+    PDF or text file in its app. Any other file is shown in Explorer, never run: a chat can
+    send an `.exe`. Others' files get the Mark of the Web (`Zone.Identifier`, internet zone),
+    so Windows warns before running one. Right-click: Open, Save As…, Show in Folder.
+  - Sending: the **+** button, dropping files on the chat, or pasting files or a picture.
+    They wait above the message field and go with it: photos and videos together in one
+    message, every other file in its own, then the text (`OutgoingMedia.cs` copies each into
+    `outgoing\`, and turns HEIC, TIFF and BMP into JPEG).
 
-Not in it yet: pictures and other attachments (shown as "[Photo]" and so on), sending files,
-reacting and replying from the app, edit and unsend, notifications, the taskbar badge, Find in
-Chat, group chats from New Chat, encrypted chats' previews in the list, chat themes, read
-pictures, chats in their own windows, multiple accounts, logging out.
+GIF files animate in the chat (WinUI's `BitmapImage` plays them).
+
+Not in it yet: an in-app picture viewer (pictures open in Photos), playing GIFs that Messenger
+sends as MP4 videos (they show a play button and open in the video app), voice message playback in the chat, link
+previews' pictures, reacting and replying from the app, edit and unsend, notifications, the
+taskbar badge, Find in Chat, group chats from New Chat, encrypted chats' previews in the list,
+chat themes, read pictures, chats in their own windows, multiple accounts, logging out.
 
 ### Testing it
 
@@ -199,7 +216,7 @@ URL to open by hand). Firefox isn't supported yet (it registers hosts under
 
 | Part | Work |
 |---|---|
-| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Next: pictures and attachments, notifications, reacting and replying, encrypted chats' previews. |
+| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Next: notifications, reacting and replying, encrypted chats' previews, an in-app picture viewer. |
 | Key storage | `device.json`, `e2ee.db` and the session rely on the profile folder's ACL. Consider an explicit owner-only ACL or DPAPI. |
 | Notifications, badge | Toast notifications (Reply, Mark as Read) and the taskbar badge. |
 | Updates and installer | Sparkle → MSIX / Velopack / WinGet; the installer would also register the sign-in host. |

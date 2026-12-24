@@ -41,7 +41,11 @@ public sealed class ChatStore : Observable
     {
         _core = core;
         _core.EventReceived += HandleEvent;
+        Media = new MediaService(core);
     }
+
+    /// <summary>Attachments' files and pictures.</summary>
+    public MediaService Media { get; }
 
     public ObservableCollection<ConversationItem> Conversations { get; } = [];
     public ObservableCollection<MessageItem> Messages { get; } = [];
@@ -610,6 +614,79 @@ public sealed class ChatStore : Observable
         }
     }
 
+    /// <summary>
+    /// Sends files to the open chat (ChatStore.send on macOS): photos and videos together in
+    /// one message, every other file in its own, each from a copy in the outgoing folder.
+    /// </summary>
+    public async Task SendFiles(IReadOnlyList<string> paths)
+    {
+        var item = _open;
+        if (item is null || paths.Count == 0)
+        {
+            return;
+        }
+        var album = new List<string>();
+        var others = new List<string>();
+        foreach (var path in paths)
+        {
+            try
+            {
+                var prepared = await OutgoingMedia.Prepare(path);
+                (OutgoingMedia.IsAlbumMedia(prepared) ? album : others).Add(prepared);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                _core.Log($"Windows: preparing a file to send failed: {e.Message}");
+                Error = $"Couldn't send {Path.GetFileName(path)}: {e.Message}";
+            }
+        }
+        var groups = new List<List<string>>();
+        if (album.Count > 0)
+        {
+            groups.Add(album);
+        }
+        groups.AddRange(others.Select(o => new List<string> { o }));
+        foreach (var group in groups)
+        {
+            try
+            {
+                // Shown as pending at once (a "message" event with the files), then resolved.
+                await _core.Call("messages.sendMedia", new { threadID = item.Id, paths = group });
+                _core.Log($"Windows: sent {group.Count} file(s) in {item.Id}");
+            }
+            catch (CoreException e)
+            {
+                _core.Log($"Windows: sending {group.Count} file(s) in {item.Id} failed: {e.Message}");
+                Error = "Couldn't send the files: " + e.Message;
+            }
+        }
+    }
+
+    /// <summary>Opens an attachment (a click on it); problems are shown in the chat.</summary>
+    public async Task OpenAttachment(AttachmentItem attachment)
+    {
+        if (await Media.Open(attachment.Message, attachment.Attachment) is { } problem)
+        {
+            Error = problem;
+        }
+    }
+
+    public async Task ShowAttachmentInFolder(AttachmentItem attachment)
+    {
+        if (await Media.ShowInFolder(attachment.Message, attachment.Attachment) is { } problem)
+        {
+            Error = problem;
+        }
+    }
+
+    public async Task SaveAttachment(AttachmentItem attachment, nint window)
+    {
+        if (await Media.SaveAs(attachment.Message, attachment.Attachment, window) is { } problem)
+        {
+            Error = problem;
+        }
+    }
+
     public void SetTyping(bool isTyping)
     {
         if (_open is { } item)
@@ -689,14 +766,31 @@ public sealed class ChatStore : Observable
         if (message.PendingId is { Length: > 0 } pendingId && pendingId != message.Id &&
             Messages.FirstOrDefault(m => m.Id == pendingId) is { } echo)
         {
-            Messages.Remove(echo);
+            // The echo's row becomes the message (its pictures stay; nothing flickers).
+            echo.Confirm(message);
+            var from = Messages.IndexOf(echo);
+            var to = from;
+            while (to > 0 && Messages[to - 1].Timestamp > message.Timestamp)
+            {
+                to--;
+            }
+            while (to < Messages.Count - 1 && Messages[to + 1].Timestamp < message.Timestamp)
+            {
+                to++;
+            }
+            if (to != from)
+            {
+                Messages.Move(from, to);
+            }
+            EmptyText = "";
+            return;
         }
         var index = Messages.Count;
         while (index > 0 && Messages[index - 1].Timestamp > message.Timestamp)
         {
             index--;
         }
-        Messages.Insert(index, new MessageItem(message, SenderName(message)));
+        Messages.Insert(index, new MessageItem(message, SenderName(message), Media));
         EmptyText = "";
     }
 

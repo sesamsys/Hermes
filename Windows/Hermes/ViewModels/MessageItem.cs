@@ -1,19 +1,22 @@
+using System.Collections.ObjectModel;
 using Hermes.Core;
 using Microsoft.UI.Xaml;
 
 namespace Hermes.ViewModels;
 
-/// <summary>A message in the open chat.</summary>
+/// <summary>A message in the open chat: its attachments, then its text in a bubble.</summary>
 public sealed class MessageItem : Observable
 {
+    private readonly MediaService _media;
     private string _text = "";
     private string _status = "";
     private string _reactions = "";
     private string _reply = "";
 
-    public MessageItem(ChatMessage message, string senderName)
+    public MessageItem(ChatMessage message, string senderName, MediaService media)
     {
         SenderName = senderName;
+        _media = media;
         Update(message);
     }
 
@@ -28,7 +31,13 @@ public sealed class MessageItem : Observable
     public Visibility SenderVisibility => SenderName.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string Time => Formatting.MessageTime(Message.Timestamp);
 
-    public string Text { get => _text; private set => Set(ref _text, value); }
+    /// <summary>Pictures, files, links and so on, above the text.</summary>
+    public ObservableCollection<AttachmentItem> Attachments { get; } = [];
+    public Visibility AttachmentsVisibility => Attachments.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    public string Text { get => _text; private set { if (Set(ref _text, value)) Changed(nameof(TextVisibility)); } }
+    /// <summary>A photo on its own has no text bubble.</summary>
+    public Visibility TextVisibility => Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string Status { get => _status; private set { if (Set(ref _status, value)) Changed(nameof(StatusVisibility)); } }
     public Visibility StatusVisibility => Status.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string Reactions { get => _reactions; private set { if (Set(ref _reactions, value)) Changed(nameof(ReactionsVisibility)); } }
@@ -45,7 +54,10 @@ public sealed class MessageItem : Observable
         // Updates (a reaction, an edit) don't carry the local echo's ID; keep it (ChatStore.upsert).
         message.PendingId ??= Message.PendingId;
         Message = message;
-        Text = DisplayText(message);
+        Text = message.IsUnsent
+            ? message.IsFromMe ? "You unsent a message" : "This message was unsent"
+            : message.Text;
+        UpdateAttachments(message);
         Status = message.Status switch
         {
             "pending" => "Sending…",
@@ -64,27 +76,50 @@ public sealed class MessageItem : Observable
         Update(Message);
     }
 
-    private static string DisplayText(ChatMessage message)
+    /// <summary>
+    /// This local echo became the confirmed message: the same row, so nothing is shown again.
+    /// Its attachments have new IDs, so they're matched by position and keep their pictures.
+    /// </summary>
+    public void Confirm(ChatMessage message)
     {
-        if (message.IsUnsent)
+        message.Attachments ??= [];
+        message.Text ??= "";
+        var shown = message.IsUnsent ? [] : message.Attachments.Where(a => Shows(message, a)).ToList();
+        for (var i = 0; i < Math.Min(shown.Count, Attachments.Count); i++)
         {
-            return message.IsFromMe ? "You unsent a message" : "This message was unsent";
+            Attachments[i].Update(message, shown[i]);
         }
-        var parts = new List<string>();
-        if (message.Text.Length > 0)
-        {
-            parts.Add(message.Text);
-        }
-        // Attachments aren't shown yet; name them, as the chat list does.
-        foreach (var attachment in message.Attachments)
-        {
-            // A link card whose link is already in the text.
-            if (attachment.Kind == "link" && attachment.Url is { Length: > 0 } url && message.Text.Contains(url))
-            {
-                continue;
-            }
-            parts.Add("[" + Formatting.AttachmentLabel(attachment) + "]");
-        }
-        return string.Join("\n", parts);
+        Update(message);
     }
+
+    /// <summary>Keeps the ones already shown (and their pictures), adds new ones, drops removed ones.</summary>
+    private void UpdateAttachments(ChatMessage message)
+    {
+        var shown = message.IsUnsent ? [] : message.Attachments.Where(a => Shows(message, a)).ToList();
+        for (var i = Attachments.Count - 1; i >= 0; i--)
+        {
+            if (shown.All(a => a.Id != Attachments[i].Id))
+            {
+                Attachments.RemoveAt(i);
+            }
+        }
+        for (var i = 0; i < shown.Count; i++)
+        {
+            var existing = Attachments.FirstOrDefault(a => a.Id == shown[i].Id);
+            if (existing is null)
+            {
+                Attachments.Insert(Math.Min(i, Attachments.Count), new AttachmentItem(message, shown[i], _media));
+            }
+            else
+            {
+                existing.Update(message, shown[i]);
+            }
+        }
+        Changed(nameof(AttachmentsVisibility));
+    }
+
+    /// <summary>A bare link that's already in the text needs no card of its own.</summary>
+    private static bool Shows(ChatMessage message, Attachment attachment) =>
+        !(attachment.Kind == AttachmentKind.Link && string.IsNullOrEmpty(attachment.Title) &&
+          attachment.Url is { Length: > 0 } url && message.Text.Contains(url, StringComparison.Ordinal));
 }

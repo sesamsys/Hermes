@@ -6,6 +6,9 @@ public partial class App : Application
 {
     private static MainWindow? _window;
 
+    /// <summary>The main window's handle, for the file pickers (unpackaged apps must give them one).</summary>
+    public static nint WindowHandle { get; set; }
+
     public App()
     {
         InitializeComponent();

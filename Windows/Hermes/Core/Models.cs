@@ -41,13 +41,67 @@ public sealed class Conversation
     [JsonPropertyName("participants")] public List<Participant> Participants { get; set; } = [];
 }
 
+public static class AttachmentKind
+{
+    public const string Image = "image";
+    public const string Gif = "gif";
+    public const string Video = "video";
+    public const string Audio = "audio";
+    public const string Sticker = "sticker";
+    public const string File = "file";
+    public const string Link = "link";
+    public const string Call = "call";
+    public const string Poll = "poll";
+    public const string Location = "location";
+}
+
 public sealed class Attachment
 {
     [JsonPropertyName("id")] public string Id { get; set; } = "";
     [JsonPropertyName("kind")] public string Kind { get; set; } = "";
     [JsonPropertyName("url")] public string? Url { get; set; }
+    [JsonPropertyName("previewURL")] public string? PreviewUrl { get; set; }
+    /// <summary>The file on this PC: a downloaded copy, or what you're sending.</summary>
+    [JsonPropertyName("localPath")] public string? LocalPath { get; set; }
+    [JsonPropertyName("width")] public int Width { get; set; }
+    [JsonPropertyName("height")] public int Height { get; set; }
     [JsonPropertyName("filename")] public string? Filename { get; set; }
+    [JsonPropertyName("mimeType")] public string? MimeType { get; set; }
     [JsonPropertyName("title")] public string? Title { get; set; }
+    /// <summary>A shared post's description line.</summary>
+    [JsonPropertyName("subtitle")] public string? Subtitle { get; set; }
+    /// <summary>Where a shared post is from ("Instagram", a page), shown instead of the link's host.</summary>
+    [JsonPropertyName("source")] public string? Source { get; set; }
+    [JsonPropertyName("call")] public CallInfo? Call { get; set; }
+    [JsonPropertyName("poll")] public PollInfo? Poll { get; set; }
+    [JsonPropertyName("location")] public LocationInfo? Location { get; set; }
+}
+
+public sealed class CallInfo
+{
+    [JsonPropertyName("isVideo")] public bool IsVideo { get; set; }
+    /// <summary>"started", "ended" or "missed".</summary>
+    [JsonPropertyName("outcome")] public string Outcome { get; set; } = "";
+    /// <summary>Seconds, when known (encrypted chats).</summary>
+    [JsonPropertyName("duration")] public int Duration { get; set; }
+    /// <summary>Messenger's own wording of the duration, in regular chats.</summary>
+    [JsonPropertyName("durationText")] public string? DurationText { get; set; }
+}
+
+/// <summary>A poll (only what this app shows of it so far).</summary>
+public sealed class PollInfo
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("question")] public string? Question { get; set; }
+}
+
+public sealed class LocationInfo
+{
+    [JsonPropertyName("latitude")] public double Latitude { get; set; }
+    [JsonPropertyName("longitude")] public double Longitude { get; set; }
+    [JsonPropertyName("name")] public string? Name { get; set; }
+    [JsonPropertyName("address")] public string? Address { get; set; }
+    [JsonPropertyName("live")] public bool Live { get; set; }
 }
 
 public sealed class Reaction
@@ -162,6 +216,11 @@ public static class SignInState
     public const string RestartRequired = "restartRequired";
     public const string Expired = "expired";
     public const string Failed = "failed";
+}
+
+public sealed class MediaDownload
+{
+    [JsonPropertyName("path")] public string Path { get; set; } = "";
 }
 
 public sealed class SignInEvent
