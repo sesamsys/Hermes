@@ -110,6 +110,12 @@ What it does:
   fetched page by page (`messages.fetchOlder`, at most 50 pages) and searched again after
   each: "3 found · searching older…". Escape or × goes back to the chat at its newest message.
   Right-click works on the matches.
+- **A chat's menu** (right-click it in the list; `menuNeedsUpdate` on macOS): Open on Web
+  (`threads.browserPath`, also for encrypted chats), Mark as Read / Unread (the core keeps
+  "marked unread"; the open chat marked unread stays so until it's opened again), Mute /
+  Unmute (a bell with a slash in the row), View Profile (1:1), Block… (1:1), Rename Group…,
+  Delete Chat…, Leave Group…; the ones that can't be undone ask first, with the Mac's wording.
+  Not ported: Open in New Window (one window so far), and the Contacts items (macOS only).
 - **Ctrl+F** finds one of your chats by its name or a member's. **Ctrl+N** (the pencil) is
   New Chat: Messenger's people search, then the 1:1 chat (created if needed).
 - **Attachments** (`Core/MediaService.cs`, `ViewModels/AttachmentItem.cs`): photos, GIFs,
@@ -180,7 +186,8 @@ Get-Content "$env:APPDATA\Hermes\core.log" -Tail 5000 | ForEach-Object { try { $
 Useful lines: `opened chat … N messages`, `closed chat …` (only when you pick another chat),
 `history.fetch …: received N`, `pending … resolved as …`, `encrypted history ready: …`,
 `notification reply|markRead|open for …`, `reaction set on|removed from …`, `replying to …`,
-`edited …`, `unsent …`, `searched …: N found, M older pages fetched`.
+`edited …`, `unsent …`, `searched …: N found, M older pages fetched`, `marked … read|unread`,
+`muted|unmuted …`, `deleting|leaving|blocking|renaming … done|failed`.
 
 Notifications need a message from someone else (your own don't notify); with the chat open
 and the window in front, none is shown. Windows' Focus / Do not disturb hides them too.
@@ -263,7 +270,7 @@ URL to open by hand). Firefox isn't supported yet (it registers hosts under
 
 | Part | Work |
 |---|---|
-| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Next: the Mac's chat actions (mute, mark unread, delete, leave, block, pin). |
+| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Next: pinned messages, message requests, group members, a chat list filter (Unread, Groups). |
 | Key storage | `device.json`, `e2ee.db` and the session rely on the profile folder's ACL. Consider an explicit owner-only ACL or DPAPI. |
 | Updates and installer | Sparkle → MSIX / Velopack / WinGet; the installer would also register the sign-in host. |
 | Firefox sign-in | A Firefox build of the extension and its host registration. |

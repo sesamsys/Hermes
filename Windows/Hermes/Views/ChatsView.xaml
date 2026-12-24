@@ -9,7 +9,7 @@
 
     <UserControl.Resources>
         <DataTemplate x:Key="ConversationTemplate" x:DataType="vm:ConversationItem">
-            <Grid Padding="2,10" ColumnSpacing="12">
+            <Grid Padding="2,10" ColumnSpacing="12" Background="Transparent" ContextRequested="Chat_ContextRequested">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -29,8 +29,12 @@
                     <TextBlock Text="{x:Bind Snippet, Mode=OneWay}" MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
                                Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
-                <Ellipse Grid.Column="2" Width="10" Height="10" Fill="{ThemeResource OutgoingBubbleBrush}" VerticalAlignment="Center"
-                         Visibility="{x:Bind IsUnread, Mode=OneWay}" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <FontIcon Glyph="&#xE7ED;" FontSize="12" Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                              Visibility="{x:Bind MutedVisibility, Mode=OneWay}" ToolTipService.ToolTip="Muted" />
+                    <Ellipse Width="10" Height="10" Fill="{ThemeResource OutgoingBubbleBrush}"
+                             Visibility="{x:Bind IsUnread, Mode=OneWay}" />
+                </StackPanel>
             </Grid>
         </DataTemplate>
 

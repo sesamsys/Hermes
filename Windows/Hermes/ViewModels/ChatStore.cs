@@ -444,6 +444,7 @@ public sealed class ChatStore : Observable
             return;
         }
         OpenChat = item;
+        _keptUnread = null; // Opening a chat reads it.
         Error = ""; // An earlier chat's problem isn't this one's.
         if (item.Conversation.IsEncrypted)
         {
@@ -707,6 +708,79 @@ public sealed class ChatStore : Observable
             _restoring = false;
             UpdateEmptyText();
             UpdateHasMore();
+        }
+    }
+
+    // MARK: - Chat actions (the chat list's menu)
+
+    private string? _keptUnread; // the open chat, marked unread: not read again until reopened
+
+    /// <summary>Mark as Read / Mark as Unread (toggleRead on macOS). The core keeps "marked unread".</summary>
+    public void ToggleRead(ConversationItem chat)
+    {
+        if (chat.IsUnread)
+        {
+            if (_keptUnread == chat.Id)
+            {
+                _keptUnread = null;
+            }
+            _core.Post("threads.markRead", new { threadID = chat.Id });
+        }
+        else
+        {
+            if (_open == chat)
+            {
+                _keptUnread = chat.Id;
+            }
+            _core.Post("threads.setUnread", new { threadID = chat.Id, enabled = true });
+        }
+        _core.Log($"Windows: marked {chat.Id} {(chat.IsUnread ? "read" : "unread")}");
+    }
+
+    public void ToggleMute(ConversationItem chat)
+    {
+        _core.Post("threads.mute", new { threadID = chat.Id, enabled = !chat.Conversation.IsMuted });
+        _core.Log($"Windows: {(chat.Conversation.IsMuted ? "unmuted" : "muted")} {chat.Id}");
+    }
+
+    /// <summary>The chat on facebook.com (encrypted chats have their own path).</summary>
+    public async Task<string> WebLink(ConversationItem chat)
+    {
+        try
+        {
+            var result = await _core.Call<PathResult>("threads.browserPath", new { threadID = chat.Id });
+            return "https://www.facebook.com" + (result?.Path is { Length: > 0 } path && path.StartsWith('/') ? path : "/messages/");
+        }
+        catch (CoreException)
+        {
+            return "https://www.facebook.com/messages/";
+        }
+    }
+
+    /// <summary>Delete Chat, Leave Group, Block, Rename Group: errors are shown; the chat list follows the core's events.</summary>
+    public Task<bool> DeleteChat(ConversationItem chat) => ChatAction("threads.delete", new { threadID = chat.Id }, $"deleting {chat.Id}");
+
+    public Task<bool> LeaveGroup(ConversationItem chat) => ChatAction("threads.leave", new { threadID = chat.Id }, $"leaving {chat.Id}");
+
+    /// <summary>A 1:1 chat's ID is the person's.</summary>
+    public Task<bool> Block(ConversationItem chat) => ChatAction("users.block", new { userID = chat.Id }, $"blocking {chat.Id}");
+
+    public Task<bool> RenameGroup(ConversationItem chat, string name) =>
+        ChatAction("threads.rename", new { threadID = chat.Id, text = name }, $"renaming {chat.Id}");
+
+    private async Task<bool> ChatAction(string method, object parameters, string what)
+    {
+        try
+        {
+            await _core.Call(method, parameters);
+            _core.Log($"Windows: {what} done");
+            return true;
+        }
+        catch (CoreException e)
+        {
+            _core.Log($"Windows: {what} failed: {e.Message}");
+            Error = "That didn't work: " + e.Message;
+            return false;
         }
     }
 
@@ -1083,7 +1157,7 @@ public sealed class ChatStore : Observable
 
     private void MarkOpenChatRead()
     {
-        if (_open is { } item && IsActive && item.Conversation.UnreadCount > 0)
+        if (_open is { } item && IsActive && item.Conversation.UnreadCount > 0 && _keptUnread != item.Id)
         {
             _core.Post("threads.markRead", new { threadID = item.Id });
         }
@@ -1121,7 +1195,7 @@ public sealed class ChatStore : Observable
         if (!message.IsFromMe && !historical)
         {
             ClearTyping(message.SenderId);
-            if (IsActive)
+            if (IsActive && _keptUnread != message.ThreadId)
             {
                 _core.Post("threads.markRead", new { threadID = message.ThreadId });
             }

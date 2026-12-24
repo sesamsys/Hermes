@@ -62,7 +62,7 @@ public sealed class MediaService(HermesCore core)
         await _downloadSlots.WaitAsync();
         try
         {
-            var result = await _core.Call<MediaDownload>("media.download",
+            var result = await _core.Call<PathResult>("media.download",
                 new { threadID = message.ThreadId, messageID = message.Id, attachmentID = attachment.Id });
             if (result is { Path.Length: > 0 } && File.Exists(result.Path))
             {

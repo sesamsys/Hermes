@@ -238,7 +238,8 @@ public sealed class FetchOlderResult
     [JsonPropertyName("hasMore")] public bool HasMore { get; set; }
 }
 
-public sealed class MediaDownload
+/// <summary>{path}: media.download's file, threads.browserPath's page on facebook.com.</summary>
+public sealed class PathResult
 {
     [JsonPropertyName("path")] public string Path { get; set; } = "";
 }

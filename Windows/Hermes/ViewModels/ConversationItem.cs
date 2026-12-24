@@ -39,6 +39,14 @@ public sealed class ConversationItem : Observable
     public Windows.UI.Text.FontWeight NameWeight => IsUnread ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
     public ImageSource? Avatar { get => _avatar; private set => Set(ref _avatar, value); }
 
+    /// <summary>A bell with a slash in the row.</summary>
+    public Microsoft.UI.Xaml.Visibility MutedVisibility
+    {
+        get => _muted;
+        private set => Set(ref _muted, value);
+    }
+    private Microsoft.UI.Xaml.Visibility _muted = Microsoft.UI.Xaml.Visibility.Collapsed;
+
     public void Update(Conversation conversation, string? selfId)
     {
         Normalize(conversation);
@@ -46,6 +54,7 @@ public sealed class ConversationItem : Observable
         Name = string.IsNullOrEmpty(conversation.Name) ? "Messenger" : conversation.Name;
         Time = Formatting.ListTime(conversation.LastActivity);
         IsUnread = conversation.UnreadCount > 0;
+        MutedVisibility = conversation.IsMuted ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
         Snippet = SnippetText(conversation, selfId);
         if (conversation.AvatarUrl != _avatarUrl)
         {
