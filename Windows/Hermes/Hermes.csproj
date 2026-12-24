@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The Windows app: WinUI 3, unpackaged, with the Windows App SDK runtime bundled.
+       It runs LibHermes's hermesd.exe (built from ../../LibHermes after each build). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>Hermes</RootNamespace>
+    <AssemblyName>Hermes</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\Hermes.ico</ApplicationIcon>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Program.cs has Main: one instance per user. -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <Platforms>x64;ARM64</Platforms>
+    <Platform Condition="'$(Platform)' == '' Or '$(Platform)' == 'AnyCPU'">x64</Platform>
+    <RuntimeIdentifier Condition="'$(Platform)' == 'x64'">win-x64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifier>
+    <GoArch Condition="'$(Platform)' == 'x64'">amd64</GoArch>
+    <GoArch Condition="'$(Platform)' == 'ARM64'">arm64</GoArch>
+    <LibHermesDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\LibHermes'))</LibHermesDir>
+    <!-- Go: -p:GoExe=..., else the winget/MSI install, else go on PATH. -->
+    <GoExe Condition="'$(GoExe)' == '' And Exists('$(ProgramFiles)\Go\bin\go.exe')">$(ProgramFiles)\Go\bin\go.exe</GoExe>
+    <GoExe Condition="'$(GoExe)' == ''">go</GoExe>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Assets\Hermes.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Hermes.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- hermesd.exe next to Hermes.exe (Go, no cgo). -->
+  <Target Name="BuildHermesd" AfterTargets="Build">
+    <Exec Command="&quot;$(GoExe)&quot; build -trimpath -o &quot;$(TargetDir)hermesd.exe&quot; ./cmd/hermesd"
+          WorkingDirectory="$(LibHermesDir)"
+          EnvironmentVariables="CGO_ENABLED=0;GOOS=windows;GOARCH=$(GoArch)" />
+  </Target>
+  <Target Name="PublishHermesd" AfterTargets="Publish">
+    <Exec Command="&quot;$(GoExe)&quot; build -trimpath -o &quot;$(PublishDir)hermesd.exe&quot; ./cmd/hermesd"
+          WorkingDirectory="$(LibHermesDir)"
+          EnvironmentVariables="CGO_ENABLED=0;GOOS=windows;GOARCH=$(GoArch)" />
+  </Target>
+
+</Project>

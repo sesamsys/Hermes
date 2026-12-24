@@ -14,4 +14,6 @@ This checkout is used to fork the macOS app to run natively on Windows, on the
 - Checks: in `LibHermes`, with `CGO_ENABLED=0`, `go vet ./...` and `go test ./...`. After
   changing shared Go code, also `GOOS=darwin GOARCH=arm64 go build ./...` so `main` keeps
   building, then clear `GOOS`/`GOARCH`.
+- The Windows app is `Windows/Hermes` (WinUI 3, C#, .NET 10): `dotnet build` there, with no
+  warnings. It also builds `hermesd.exe`. Keep `Core/Models.cs` in sync with `LibHermes/api.go`.
 - Keep Windows-specific documentation in `docs/Windows.md` up to date with each change.

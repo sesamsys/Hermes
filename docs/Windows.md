@@ -8,12 +8,13 @@ the architecture and LibHermes, and this for what differs on Windows.
 
 | macOS docs say | On Windows |
 |---|---|
-| Build, install and relaunch after every change with `Support/install.sh` | Doesn't apply (Xcode, `/Applications`). Run the Go checks below, and rebuild what you changed (`hermesd`, or `Windows/install-signin.ps1` for the sign-in host). |
+| Build, install and relaunch after every change with `Support/install.sh` | Doesn't apply (Xcode, `/Applications`). Run the Go checks below and build the app (`dotnet build` in `Windows/Hermes`), or `Windows/install-signin.ps1` after changing the sign-in host. |
+| The Swift app in `App/` (AppKit) | `Windows/Hermes` (WinUI 3, C#). It has no code in common with `App/`; port features from it by behavior. |
 | `xcodebuild`, `Support/build-core.sh`, `release.sh`, notarization, Sparkle, `Signing.local.xcconfig` | Don't apply. |
 | Shortcuts tests (`shortcuts run "MM Test Send"`), Siri, Spotlight, widget, Share extension | Don't apply; there is no Windows equivalent yet. |
 | Data in `~/Library/Application Support/Hermes/` | `%APPDATA%\Hermes\` (`os.UserConfigDir()`), same files. |
 | `brew install go` | `winget install GoLang.Go` |
-| Keep `LibHermes/api.go` and `App/Core/Models.swift` in sync | Still true for `main`. The Windows client will have its own copy of the shapes; keep it in sync with `api.go` too. |
+| Keep `LibHermes/api.go` and `App/Core/Models.swift` in sync | Also keep `Windows/Hermes/Core/Models.cs` in sync with `api.go` (it has the fields the Windows app uses so far). |
 | Owner-only files (`0600`, `0700`) | Windows has no Unix permission bits; files in `%APPDATA%` get user-only access from the profile folder's ACL. |
 | Working preferences (short answers, no commits unless asked, careful logging) | Still apply. Commits for the port go on `windows-port`, not `main`. |
 
@@ -25,6 +26,7 @@ on Windows.
 
 ```powershell
 winget install GoLang.Go
+winget install Microsoft.DotNet.SDK.10
 cd LibHermes
 $env:CGO_ENABLED = "0"
 go vet ./...
@@ -40,12 +42,84 @@ copies. The repository keeps LF, so it isn't a real formatting problem.
 
 ## Where things stand
 
+Tested by hand on Windows 11 with a real account:
+
 - **LibHermes builds, vets and passes its tests on Windows** (Go 1.27.5, amd64).
 - **`hermesd`** (`LibHermes/cmd/hermesd`) runs the library as a process: the C bridge's JSON
-  over stdin/stdout. Tested logged out.
-- **Browser sign-in for Edge and Chrome** works up to the browser: tested end to end with a
-  simulated extension (the session reaches `login`). Needs a real sign-in in the browser.
-- **No Windows UI yet.**
+  over stdin/stdout.
+- **Browser sign-in for Edge and Chrome**: signing in from the app logs in and syncs.
+- **The Windows app** (`Windows/Hermes`): the chat list, regular and encrypted chats (with
+  the PIN), sending text, live updates, finding a chat, New Chat. See below for what's missing.
+
+## The Windows app
+
+```powershell
+cd Windows\Hermes
+dotnet build                     # x64 Debug; -p:Platform=ARM64 for ARM
+.\bin\x64\Debug\net10.0-windows10.0.19041.0\win-x64\Hermes.exe
+dotnet publish -c Release        # a folder to copy: bin\x64\Release\…\publish\
+```
+
+- WinUI 3 on .NET 10, unpackaged, with the Windows App SDK runtime bundled
+  (`WindowsAppSDKSelfContained`), so it runs without installing anything. Windows 10 1809 or later.
+- Building it also builds `hermesd.exe` next to `Hermes.exe` (the `BuildHermesd` target in
+  `Hermes.csproj`). It finds Go in `C:\Program Files\Go\bin`, else on `PATH`, or `-p:GoExe=…`.
+- `Windows/nuget.config` names nuget.org, so the build doesn't depend on the machine's NuGet
+  settings.
+- The build has **no warnings** (`TreatWarningsAsErrors`); keep it that way.
+- One instance per user: launching it again brings the open window forward (`Program.cs`,
+  Windows App SDK `AppInstance`), so two cores never share the data folder.
+- Close the app before building again: a running `Hermes.exe` is locked, and the build fails
+  copying it (MSB3027).
+
+| File | What it is (macOS counterpart) |
+|---|---|
+| `Core/HermesCore.cs` | Runs `hermesd.exe` and talks JSON lines to it; responses and events arrive on the UI thread in order (`CoreBridge.swift`) |
+| `Core/Models.cs` | The `api.go` shapes (`Models.swift`) |
+| `Core/SignInSupport.cs` | Whether the sign-in host is installed and the default browser is Edge or Chrome |
+| `ViewModels/ChatStore.cs` | The state from the core's events: chat list, open chat, pending sends, typing (`ChatStore.swift`) |
+| `ViewModels/ChatStore.cs` (encrypted history part) | `history.status` / `.restore` / `.fetch` / `.older`, one at a time (`EncryptedHistoryImporter`) |
+| `ViewModels/ConversationItem.cs`, `MessageItem.cs`, `PersonItem.cs`, `Formatting.cs` | Rows, bubbles, people found, times and attachment labels |
+| `Program.cs`, `App.xaml.cs` | One instance per user; crash log (`main.swift`, `AppDelegate`) |
+| `MainWindow.xaml` | Shows sign-in or the chats by connection state (`AppDelegate`, `MainWindowController`) |
+| `Views/SignInView.xaml` | The three sign-in steps (`LoginWindowController`) |
+| `Views/ChatsView.xaml` | Chat list, search, New Chat, the chat, the PIN dialog (`ConversationListViewController`, `NewChatViewController`, `ChatViewController`) |
+
+What it does:
+
+- **Chats:** the list (newest first, more loaded as you scroll down), bubbles (yours blue,
+  theirs gray, system messages centered), sender names in groups, replies and reactions shown,
+  typing. A chat opens at its newest message and stays there as messages arrive; scrolling up
+  loads older ones without moving what you're reading.
+- **Sending text:** Enter sends, Shift+Enter is a new line. "Sending…" until the core confirms,
+  "Not delivered" if it fails.
+- **Encrypted chats:** a bar above the chat list (and a button in an empty encrypted chat)
+  asks for the Messenger PIN once. Opening an encrypted chat then loads its newest page from
+  the backup; scrolling up loads older pages.
+- **Ctrl+F** finds one of your chats by its name or a member's. **Ctrl+N** (the pencil) is
+  New Chat: Messenger's people search, then the 1:1 chat (created if needed).
+
+Not in it yet: pictures and other attachments (shown as "[Photo]" and so on), sending files,
+reacting and replying from the app, edit and unsend, notifications, the taskbar badge, Find in
+Chat, group chats from New Chat, encrypted chats' previews in the list, chat themes, read
+pictures, chats in their own windows, multiple accounts, logging out.
+
+### Testing it
+
+There are no automated UI tests. Try the change in the app, and read the log: the app writes
+what it does to `core.log` with `source=app` (IDs and counts, never message text or the PIN),
+next to the core's own lines. Crashes go to `%APPDATA%\Hermes\windows-app.log`.
+
+```powershell
+# The app's lines and any warnings from the last 10 minutes.
+$since = (Get-Date).AddMinutes(-10)
+Get-Content "$env:APPDATA\Hermes\core.log" -Tail 5000 | ForEach-Object { try { $_ | ConvertFrom-Json } catch {} } |
+  Where-Object { [datetime]$_.time -gt $since -and ($_.source -eq 'app' -or $_.level -in 'warn','error') } |
+  ForEach-Object { "{0} {1,-5} {2} {3}" -f $_.time, $_.level, $_.message, $_.error }
+```
+
+Useful lines: `opened chat … N messages`, `closed chat …` (only when you pick another chat),
+`history.fetch …: received N`, `pending … resolved as …`, `encrypted history ready: …`.
 
 ## hermesd
 
@@ -102,15 +176,20 @@ doesn't need one). Publishing to the Chrome Web Store or Edge Add-ons gives a ne
   - `{state: "failed", error}`, including signing in to a different account than the saved
     one (logging in would delete the saved account's data).
 
-### Trying it
+### Setting it up
+
+Once per PC (the app tells you if the host is missing):
 
 1. `.\Windows\install-signin.ps1` (builds and registers the host for Edge and Chrome).
 2. In Edge, `edge://extensions` (Chrome: `chrome://extensions`): turn on Developer mode,
    **Load unpacked**, choose `Windows\SignInExtension`. Check the ID is
    `ohdljkialpkkopjfgjoimoobhnmofpmp`.
-3. Run `build\hermesd.exe` and type `{"id":1,"method":"signin.start","params":{"open":true}}`.
-4. Sign in to Facebook in the browser tab that opens. The tab closes and hermesd prints the
-   `signin` event, then `state` events as it connects.
+3. Start the app and choose **Sign In**. Sign in to Facebook in the browser tab that opens;
+   the tab closes and the app shows your chats.
+
+Without the app: run `build\hermesd.exe` and type
+`{"id":1,"method":"signin.start","params":{"open":true}}`; it prints the `signin` event, then
+`state` events as it connects.
 
 The browser has to be the default one, or the tab opens elsewhere (`open: false` returns the
 URL to open by hand). Firefox isn't supported yet (it registers hosts under
@@ -120,7 +199,7 @@ URL to open by hand). Firefox isn't supported yet (it registers hosts under
 
 | Part | Work |
 |---|---|
-| UI (`App/`, about 19k lines of AppKit) | A rewrite in a Windows toolkit (e.g. WinUI 3 / C#), talking to `hermesd`. Includes the sign-in window (steps, default-browser check, extension check). |
+| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Next: pictures and attachments, notifications, reacting and replying, encrypted chats' previews. |
 | Key storage | `device.json`, `e2ee.db` and the session rely on the profile folder's ACL. Consider an explicit owner-only ACL or DPAPI. |
 | Notifications, badge | Toast notifications (Reply, Mark as Read) and the taskbar badge. |
 | Updates and installer | Sparkle → MSIX / Velopack / WinGet; the installer would also register the sign-in host. |

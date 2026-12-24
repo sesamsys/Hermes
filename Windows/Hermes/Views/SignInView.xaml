@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Hermes.Views.SignInView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel MaxWidth="460" Margin="32" VerticalAlignment="Center" Spacing="24">
+            <StackPanel Spacing="10" HorizontalAlignment="Center">
+                <Image Source="ms-appx:///Assets/Hermes.png" Width="96" Height="96" />
+                <TextBlock Text="Sign in to Messenger" Style="{StaticResource TitleTextBlockStyle}" HorizontalAlignment="Center" />
+                <TextBlock Text="Hermes signs in with your Facebook account in your browser, so your password only ever goes to Facebook."
+                           TextWrapping="Wrap" TextAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+
+            <StackPanel Spacing="16">
+                <Grid ColumnSpacing="14">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <Border x:Name="Step1Badge" Width="28" Height="28" CornerRadius="14" VerticalAlignment="Top">
+                        <TextBlock x:Name="Step1Number" Text="1" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Text="Add Hermes Sign In to Edge or Chrome" FontWeight="SemiBold" />
+                        <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}"
+                                   Text="Once. It's needed only to sign in." />
+                    </StackPanel>
+                </Grid>
+                <Grid ColumnSpacing="14">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <Border x:Name="Step2Badge" Width="28" Height="28" CornerRadius="14" VerticalAlignment="Top">
+                        <TextBlock x:Name="Step2Number" Text="2" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Text="Sign in to Facebook in your browser" FontWeight="SemiBold" />
+                        <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}"
+                                   Text="With your usual password and code. Hermes never sees them." />
+                    </StackPanel>
+                </Grid>
+                <Grid ColumnSpacing="14">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <Border x:Name="Step3Badge" Width="28" Height="28" CornerRadius="14" VerticalAlignment="Top">
+                        <TextBlock x:Name="Step3Number" Text="3" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Text="Hermes continues by itself" FontWeight="SemiBold" />
+                        <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}"
+                                   Text="The sign-in tab closes and your chats appear." />
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+
+            <TextBlock x:Name="Status" TextWrapping="Wrap" Visibility="Collapsed" />
+
+            <Grid>
+                <HyperlinkButton Content="How does this work?" HorizontalAlignment="Left" Click="HowItWorks_Click">
+                    <FlyoutBase.AttachedFlyout>
+                        <Flyout>
+                            <StackPanel MaxWidth="360" Spacing="12">
+                                <TextBlock Text="How signing in works" FontWeight="Bold" />
+                                <TextBlock TextWrapping="Wrap" Text="Your password goes only to Facebook. Hermes has no password field: you sign in on facebook.com in your browser, as you always do." />
+                                <TextBlock TextWrapping="Wrap" Text="The Hermes Sign In extension works only on facebook.com, and only during a sign-in you start in Hermes. It reads none of the pages you visit or what you type. Once you're signed in, it hands Facebook's sign-in cookies to Hermes and closes the sign-in tab. An unfinished sign-in expires after 10 minutes." />
+                                <TextBlock TextWrapping="Wrap" Text="The cookies go to Hermes through a folder on this PC, never over the internet. Your session, messages and keys stay on this PC and go only to Meta." />
+                            </StackPanel>
+                        </Flyout>
+                    </FlyoutBase.AttachedFlyout>
+                </HyperlinkButton>
+                <Button x:Name="Action" Content="Sign In" Style="{StaticResource AccentButtonStyle}"
+                        HorizontalAlignment="Right" MinWidth="120" Click="Action_Click" />
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

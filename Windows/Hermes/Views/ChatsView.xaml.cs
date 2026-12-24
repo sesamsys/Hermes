@@ -1,0 +1,506 @@
+using System.Collections.Specialized;
+using Hermes.ViewModels;
+using Microsoft.UI.Input;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Windows.System;
+using Windows.UI.Core;
+using InputScope = Microsoft.UI.Xaml.Input.InputScope;
+using InputScopeName = Microsoft.UI.Xaml.Input.InputScopeName;
+using InputScopeNameValue = Microsoft.UI.Xaml.Input.InputScopeNameValue;
+
+namespace Hermes.Views;
+
+/// <summary>The chat list and the open chat (MainWindowController, ConversationListViewController
+/// and ChatViewController on macOS).</summary>
+public sealed partial class ChatsView : UserControl
+{
+    private ScrollViewer? _messageScroller;
+    private ScrollViewer? _listScroller;
+    private bool _loadingMoreChats;
+    private bool _typing;
+    // Scrolling the open chat: stay at the newest message unless you scroll up.
+    private bool _followEnd = true;
+    private bool _settled;   // the chat finished opening at its end; older pages may load now
+    private int _openCount;  // which opening is current
+
+    public ChatsView(ChatStore store)
+    {
+        Store = store;
+        InitializeComponent();
+        Store.Messages.CollectionChanged += MessagesChanged;
+        MessageList.Loaded += (_, _) =>
+        {
+            if (_messageScroller is null && FindScroller(MessageList) is { } scroller)
+            {
+                _messageScroller = scroller;
+                scroller.ViewChanged += MessageScrolled;
+            }
+        };
+        ConversationList.Loaded += (_, _) =>
+        {
+            if (_listScroller is null && FindScroller(ConversationList) is { } scroller)
+            {
+                _listScroller = scroller;
+                scroller.ViewChanged += ListScrolled;
+            }
+        };
+    }
+
+    public ChatStore Store { get; }
+
+    // x:Bind helpers.
+    public static bool HasText(string? text) => !string.IsNullOrEmpty(text);
+    public static Visibility VisibleIfText(string? text) => HasText(text) ? Visibility.Visible : Visibility.Collapsed;
+    public static Visibility VisibleIfNull(object? value) => value is null ? Visibility.Visible : Visibility.Collapsed;
+    public static Visibility VisibleIfNotNull(object? value) => value is null ? Visibility.Collapsed : Visibility.Visible;
+
+    private async void ConversationList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        var selected = ConversationList.SelectedItem as ConversationItem;
+        if (selected == Store.OpenChat)
+        {
+            return; // Selected again after a move.
+        }
+        if (selected is null && Store.OpenChat is { } open && Store.IsListed(open))
+        {
+            // The open chat moved in the list (a new message, read on another device), which
+            // drops the selection: keep it open, and select it again once it's back in the list.
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (Store.OpenChat == open && ConversationList.SelectedItem is null)
+                {
+                    ConversationList.SelectedItem = open;
+                    // Follow it to its new place (the top, after a message).
+                    ConversationList.ScrollIntoView(open);
+                }
+            });
+            return;
+        }
+        StopTyping();
+        Compose.Text = "";
+        var opening = ++_openCount;
+        _settled = false;
+        SetFollowEnd(true);
+        await Store.Open(ConversationList.SelectedItem as ConversationItem);
+        if (opening != _openCount)
+        {
+            return; // Another chat was chosen meanwhile.
+        }
+        ScrollToEnd();
+        // Rows get their real heights as they're shown, which can move the end: go there again
+        // once that has settled, and only then let scrolling to the top load older messages.
+        var settle = DispatcherQueue.CreateTimer();
+        settle.Interval = TimeSpan.FromMilliseconds(600);
+        settle.IsRepeating = false;
+        settle.Tick += (timer, _) =>
+        {
+            timer.Stop();
+            if (opening == _openCount)
+            {
+                if (_followEnd)
+                {
+                    ScrollToEnd();
+                }
+                _settled = true;
+            }
+        };
+        settle.Start();
+        if (Store.OpenChat is { } chat)
+        {
+            // What's on screen, to compare with what the store loaded.
+            Store.LogView($"Windows: chat {chat.Id} list shows {MessageList.Items.Count} items, " +
+                          $"visible: {MessageList.Visibility}, height: {MessageList.ActualHeight:0}");
+        }
+        Compose.Focus(FocusState.Programmatic);
+    }
+
+    // MARK: - Scrolling
+
+    private void MessagesChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.Action != NotifyCollectionChangedAction.Add || e.NewItems?[0] is not MessageItem item)
+        {
+            return;
+        }
+        var atEnd = e.NewStartingIndex == Store.Messages.Count - 1;
+        // Follow new messages while at the bottom, and always for your own.
+        if (atEnd && (_followEnd || item.IsFromMe))
+        {
+            SetFollowEnd(true);
+            ScrollToEnd();
+        }
+    }
+
+    private bool IsNearBottom() =>
+        _messageScroller is null || _messageScroller.ScrollableHeight - _messageScroller.VerticalOffset < 120;
+
+    /// <summary>
+    /// At the end, the list keeps the newest message in view as rows change size and messages
+    /// arrive; scrolled up, it keeps what you're reading in place while older pages are added above.
+    /// </summary>
+    private void SetFollowEnd(bool follow)
+    {
+        _followEnd = follow;
+        if (MessageList.ItemsPanelRoot is ItemsStackPanel panel)
+        {
+            panel.ItemsUpdatingScrollMode = follow
+                ? ItemsUpdatingScrollMode.KeepLastItemInView
+                : ItemsUpdatingScrollMode.KeepItemsInView;
+        }
+    }
+
+    private void ScrollToEnd()
+    {
+        if (Store.Messages.Count == 0)
+        {
+            return;
+        }
+        MessageList.ScrollIntoView(Store.Messages[^1]);
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+            () => _messageScroller?.ChangeView(null, _messageScroller.ScrollableHeight, null, true));
+    }
+
+    private async void MessageScrolled(object? sender, ScrollViewerViewChangedEventArgs e)
+    {
+        if (_messageScroller is not { } scroller || !_settled)
+        {
+            return;
+        }
+        if (!e.IsIntermediate)
+        {
+            SetFollowEnd(IsNearBottom());
+        }
+        if (scroller.VerticalOffset < 200 && Store.HasMoreMessages)
+        {
+            SetFollowEnd(false);
+            await Store.LoadOlder();
+        }
+    }
+
+    private async void ListScrolled(object? sender, ScrollViewerViewChangedEventArgs e)
+    {
+        if (_listScroller is not { } scroller || _loadingMoreChats || scroller.ScrollableHeight - scroller.VerticalOffset > 400)
+        {
+            return;
+        }
+        _loadingMoreChats = true;
+        try
+        {
+            // New chats arrive as "thread" events.
+            await Store.LoadMoreThreads();
+        }
+        catch (Core.CoreException)
+        {
+            // Nothing more to load, or not connected; scrolling again tries again.
+        }
+        finally
+        {
+            _loadingMoreChats = false;
+        }
+    }
+
+    private static ScrollViewer? FindScroller(DependencyObject root)
+    {
+        if (root is ScrollViewer scroller)
+        {
+            return scroller;
+        }
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            if (FindScroller(VisualTreeHelper.GetChild(root, i)) is { } found)
+            {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    // MARK: - Composing
+
+    private void Compose_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.Enter)
+        {
+            return;
+        }
+        // Shift+Enter is a new line; Enter sends.
+        var shift = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
+        if (!shift)
+        {
+            e.Handled = true;
+            Send();
+        }
+    }
+
+    private void Send_Click(object sender, RoutedEventArgs e) => Send();
+
+    private void Send()
+    {
+        var text = Compose.Text.Trim();
+        if (text.Length == 0)
+        {
+            return;
+        }
+        Compose.Text = "";
+        StopTyping();
+        _ = Store.Send(text);
+    }
+
+    private void Compose_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        var typing = Compose.Text.Length > 0;
+        if (typing != _typing)
+        {
+            _typing = typing;
+            Store.SetTyping(typing);
+        }
+    }
+
+    private void StopTyping()
+    {
+        if (_typing)
+        {
+            _typing = false;
+            Store.SetTyping(false);
+        }
+    }
+
+    private void ErrorBar_Closed(InfoBar sender, InfoBarClosedEventArgs args) => Store.Error = "";
+
+    // MARK: - Finding a chat (Ctrl+F)
+
+    private void FindChat_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        ChatSearch.Focus(FocusState.Keyboard);
+    }
+
+    private void ChatSearch_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    {
+        if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
+        {
+            sender.ItemsSource = Store.FindChats(sender.Text);
+        }
+    }
+
+    /// <summary>Enter opens the chosen chat, or the first one found.</summary>
+    private void ChatSearch_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        var chat = args.ChosenSuggestion as ConversationItem ?? Store.FindChats(args.QueryText).FirstOrDefault();
+        if (chat is null)
+        {
+            return;
+        }
+        sender.Text = "";
+        sender.ItemsSource = null;
+        Show(chat);
+    }
+
+    /// <summary>Selects the chat in the list (which opens it) and scrolls the list to it.</summary>
+    private void Show(ConversationItem chat)
+    {
+        ConversationList.SelectedItem = chat;
+        ConversationList.ScrollIntoView(chat);
+    }
+
+    // MARK: - New chat (Ctrl+N)
+
+    private bool _newChatOpen;
+
+    private void NewChat_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        NewChat_Click(sender, new RoutedEventArgs());
+    }
+
+    /// <summary>
+    /// Finds someone on Messenger and opens your chat with them, starting one if there's none
+    /// (NewChatViewController on macOS).
+    /// </summary>
+    private async void NewChat_Click(object sender, RoutedEventArgs e)
+    {
+        if (_newChatOpen)
+        {
+            return;
+        }
+        _newChatOpen = true;
+        PersonItem? chosen = null;
+        var searches = 0;
+        var box = new AutoSuggestBox
+        {
+            PlaceholderText = "Name",
+            QueryIcon = new SymbolIcon(Symbol.Find),
+            TextMemberPath = nameof(PersonItem.Name),
+            UpdateTextOnSelect = false,
+            ItemTemplate = (DataTemplate)Resources["PersonTemplate"],
+        };
+        var status = new TextBlock
+        {
+            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+        };
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = "New Chat",
+            CloseButtonText = "Cancel",
+            Content = new StackPanel
+            {
+                Spacing = 8,
+                Width = 380,
+                Children =
+                {
+                    new TextBlock { Text = "Find someone on Messenger by name.", TextWrapping = TextWrapping.Wrap },
+                    box,
+                    status,
+                },
+            },
+        };
+        box.TextChanged += async (sender, args) =>
+        {
+            if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput)
+            {
+                return;
+            }
+            var search = ++searches;
+            var query = sender.Text.Trim();
+            if (query.Length == 0)
+            {
+                sender.ItemsSource = null;
+                status.Text = "";
+                return;
+            }
+            // Stored contacts at once; Messenger's search once typing pauses.
+            var local = await Store.FindPeople(query, includeMessenger: false);
+            if (search != searches)
+            {
+                return;
+            }
+            sender.ItemsSource = local.Select(p => new PersonItem(p)).ToList();
+            status.Text = "Searching Messenger…";
+            await Task.Delay(350);
+            if (search != searches)
+            {
+                return;
+            }
+            var all = await Store.FindPeople(query, includeMessenger: true);
+            if (search != searches)
+            {
+                return;
+            }
+            sender.ItemsSource = all.Select(p => new PersonItem(p)).ToList();
+            status.Text = all.Count == 0 ? "No one found." : "";
+        };
+        box.QuerySubmitted += (sender, args) =>
+        {
+            chosen = args.ChosenSuggestion as PersonItem ?? (sender.ItemsSource as List<PersonItem>)?.FirstOrDefault();
+            if (chosen is not null)
+            {
+                dialog.Hide();
+            }
+        };
+        dialog.Opened += (_, _) => box.Focus(FocusState.Programmatic);
+        try
+        {
+            await dialog.ShowAsync();
+        }
+        finally
+        {
+            _newChatOpen = false;
+        }
+        if (chosen is not null && await Store.OpenDirectChat(chosen.Id) is { } chat)
+        {
+            Show(chat);
+        }
+    }
+
+    // MARK: - Encrypted history
+
+    private bool _pinDialogOpen;
+
+    /// <summary>
+    /// Asks for the six-digit Messenger PIN (EncryptedHistoryImporter.pinAlert on macOS).
+    /// Restoring happens only when Restore is chosen; a wrong PIN keeps the dialog open with
+    /// the error, and trying again is up to the user.
+    /// </summary>
+    private async void Restore_Click(object sender, RoutedEventArgs e)
+    {
+        if (_pinDialogOpen)
+        {
+            return;
+        }
+        _pinDialogOpen = true;
+        var pinBox = new PasswordBox
+        {
+            MaxLength = 6,
+            PlaceholderText = "Six-digit PIN",
+            InputScope = new InputScope { Names = { new InputScopeName(InputScopeNameValue.NumericPin) } },
+        };
+        var error = new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"],
+            Visibility = Visibility.Collapsed,
+        };
+        var progress = new ProgressBar { IsIndeterminate = true, Visibility = Visibility.Collapsed };
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = "Enter your PIN to restore your chats",
+            PrimaryButtonText = "Restore",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            IsPrimaryButtonEnabled = false,
+            Content = new StackPanel
+            {
+                Spacing = 12,
+                MaxWidth = 380,
+                Children =
+                {
+                    new TextBlock
+                    {
+                        TextWrapping = TextWrapping.Wrap,
+                        Text = "Your encrypted chats' history is unlocked with your six-digit Messenger PIN. " +
+                               "An incorrect PIN uses one of Messenger's limited recovery attempts.",
+                    },
+                    pinBox,
+                    error,
+                    progress,
+                },
+            },
+        };
+        static bool Complete(string pin) => pin.Length == 6 && pin.All(char.IsAsciiDigit);
+        pinBox.PasswordChanged += (_, _) => dialog.IsPrimaryButtonEnabled = Complete(pinBox.Password);
+        dialog.PrimaryButtonClick += async (_, args) =>
+        {
+            var deferral = args.GetDeferral();
+            var pin = pinBox.Password;
+            pinBox.Password = "";
+            pinBox.IsEnabled = false;
+            dialog.IsPrimaryButtonEnabled = false;
+            error.Visibility = Visibility.Collapsed;
+            progress.Visibility = Visibility.Visible;
+            var problem = await Store.RestoreHistory(pin);
+            progress.Visibility = Visibility.Collapsed;
+            pinBox.IsEnabled = true;
+            if (problem is not null)
+            {
+                args.Cancel = true;
+                error.Text = problem;
+                error.Visibility = Visibility.Visible;
+            }
+            deferral.Complete();
+        };
+        try
+        {
+            await dialog.ShowAsync();
+        }
+        finally
+        {
+            _pinDialogOpen = false;
+        }
+    }
+}

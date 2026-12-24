@@ -5,7 +5,9 @@ Signal messaging device, SQLite message store, live message operations, native c
 discovery and themes, encrypted backup recovery, paged history, and media downloads.
 It uses `mautrix-meta` and `whatsmeow` and is distributed under Hermes's AGPL-3.0 license.
 
-The macOS app uses the small C ABI adapter in `../Core`. LibHermes itself does not
+The macOS app uses the small C ABI adapter in `../Core`; the Windows app (on the
+`windows-port` branch) runs `cmd/hermesd`, which speaks the same JSON over stdin/stdout
+without cgo (see `../docs/Windows.md`). LibHermes itself does not
 import C, WebKit, AppKit, browser automation, or a JavaScript engine. The HTTP
 bootstrap parses session configuration from Messenger HTML/static modules without
 executing JavaScript. Live messaging uses the native LightSpeed and Signal sockets.

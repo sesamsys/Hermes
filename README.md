@@ -110,6 +110,12 @@ read state are preserved. No Safari automation permission is needed.
 
 For library details and validation, see [`LibHermes/README.md`](LibHermes/README.md).
 
+### Windows (in progress)
+
+The `windows-port` branch has a native Windows app (WinUI 3) on the same Go library, with
+browser sign-in for Edge and Chrome. It's an early version, built from source; see
+[`docs/Windows.md`](docs/Windows.md) for building it and what it does so far.
+
 ## Limitations
 
 - Automatic browser sign-in currently supports Safari as the default browser and requires its one-time extension/site permission. Calls run in your default browser.

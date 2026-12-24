@@ -1,0 +1,756 @@
+using System.Collections.ObjectModel;
+using System.Text.Json;
+using Hermes.Core;
+
+namespace Hermes.ViewModels;
+
+/// <summary>
+/// The app's state, kept up to date from the core's events: the chat list and the open chat.
+/// The Windows counterpart of App/Core/ChatStore.swift (a subset). UI thread only.
+/// </summary>
+public sealed class ChatStore : Observable
+{
+    private const int PageSize = 50;
+
+    private readonly HermesCore _core;
+    private readonly Dictionary<string, ConversationItem> _conversations = [];
+    private readonly Dictionary<string, string> _typing = []; // sender ID → name, in the open chat
+    private readonly Dictionary<string, int> _typingGeneration = []; // sender ID → latest typing event
+    private string _state = "";
+    private Account? _account;
+    private bool _threadsRequested;
+    private ConversationItem? _open;
+    private bool _hasMore;
+    private bool _loadingOlder;
+    private bool _isActive = true;
+    private string _typingText = "";
+    private string _error = "";
+    private string _emptyText = "";
+    private bool _storedMore; // the open chat has older messages stored (or regular history on Messenger)
+
+    // Encrypted history (EncryptedHistoryImporter on macOS): one request at a time.
+    private readonly SemaphoreSlim _historyGate = new(1, 1);
+    private readonly Dictionary<string, bool> _historyMore = []; // thread ID → the backup has older messages
+    private HistoryStatus? _history;
+    private bool _historyNeedsPin;
+    private bool _loadingHistory;
+    private bool _restoring;
+
+    public ChatStore(HermesCore core)
+    {
+        _core = core;
+        _core.EventReceived += HandleEvent;
+    }
+
+    public ObservableCollection<ConversationItem> Conversations { get; } = [];
+    public ObservableCollection<MessageItem> Messages { get; } = [];
+
+    /// <summary>A ConnectionState value; "" until the core reports one.</summary>
+    public string State
+    {
+        get => _state;
+        private set { if (Set(ref _state, value)) Changed(nameof(StatusText)); }
+    }
+
+    public Account? Account { get => _account; private set => Set(ref _account, value); }
+
+    public string StatusText => State switch
+    {
+        ConnectionState.Connecting => "Connecting…",
+        ConnectionState.Disconnected => "Waiting for network…",
+        _ => "",
+    };
+
+    public ConversationItem? OpenChat { get => _open; private set => Set(ref _open, value); }
+    public bool HasMoreMessages { get => _hasMore; private set => Set(ref _hasMore, value); }
+    public string TypingText { get => _typingText; private set => Set(ref _typingText, value); }
+
+    /// <summary>The last request that failed, for the UI to show.</summary>
+    public string Error { get => _error; set => Set(ref _error, value); }
+
+    /// <summary>The outcome of a browser sign-in (hermesd's "signin" event).</summary>
+    public event Action<SignInEvent>? SignInFinished;
+
+    /// <summary>The window is in front: incoming messages in the open chat count as read.</summary>
+    public bool IsActive
+    {
+        get => _isActive;
+        set
+        {
+            if (!Set(ref _isActive, value))
+            {
+                return;
+            }
+            _core.Post("app.setActive", new { enabled = value });
+            if (value)
+            {
+                MarkOpenChatRead();
+            }
+        }
+    }
+
+    // MARK: - Events
+
+    private void HandleEvent(string name, JsonElement data)
+    {
+        switch (name)
+        {
+            case "state":
+                if (HermesCore.Decode<StateEvent>(data) is not { } state)
+                {
+                    return;
+                }
+                State = state.State;
+                if (state.State == ConnectionState.LoggedOut)
+                {
+                    Forget();
+                }
+                else
+                {
+                    if (state.Account is not null)
+                    {
+                        Account = state.Account;
+                    }
+                    if (!_threadsRequested)
+                    {
+                        _threadsRequested = true;
+                        _ = LoadThreads();
+                    }
+                }
+                break;
+            case "thread":
+                if (HermesCore.Decode<Conversation>(data) is { } conversation)
+                {
+                    Upsert(conversation);
+                }
+                break;
+            case "threadRemoved":
+                if (HermesCore.Decode<ThreadRemovedEvent>(data) is { } removed)
+                {
+                    Remove(removed.ThreadId);
+                }
+                break;
+            case "message":
+                if (HermesCore.Decode<ChatMessage>(data) is { } message)
+                {
+                    Upsert(message, historical: false);
+                }
+                break;
+            case "historyMessage":
+                // Restored from the encrypted backup: shown, but not news (no read receipt).
+                if (HermesCore.Decode<ChatMessage>(data) is { } restored)
+                {
+                    Upsert(restored, historical: true);
+                }
+                break;
+            case "messageRemoved":
+                if (HermesCore.Decode<MessageRemovedEvent>(data) is { } gone && gone.ThreadId == _open?.Id &&
+                    Messages.FirstOrDefault(m => m.Id == gone.MessageId) is { } item)
+                {
+                    Messages.Remove(item);
+                }
+                break;
+            case "pendingResolved":
+                if (HermesCore.Decode<PendingResolvedEvent>(data) is { } resolved)
+                {
+                    Resolve(resolved);
+                }
+                break;
+            case "typing":
+                if (HermesCore.Decode<TypingEvent>(data) is { } typing)
+                {
+                    SetTyping(typing);
+                }
+                break;
+            case "signin":
+                if (HermesCore.Decode<SignInEvent>(data) is { } signIn)
+                {
+                    SignInFinished?.Invoke(signIn);
+                }
+                break;
+        }
+    }
+
+    // MARK: - Chat list
+
+    private async Task LoadThreads()
+    {
+        try
+        {
+            var list = await _core.Call<List<Conversation>>("threads.list") ?? [];
+            foreach (var conversation in list)
+            {
+                Upsert(conversation);
+            }
+            _core.Log($"Windows: loaded {list.Count} chats, {Conversations.Count} in the list");
+            await RefreshHistoryStatus();
+        }
+        catch (CoreException e)
+        {
+            _core.Log("Windows: loading chats failed: " + e.Message);
+            _threadsRequested = false;
+            Error = "Couldn't load your chats: " + e.Message;
+        }
+    }
+
+    public Task LoadMoreThreads() => _core.Call("threads.loadMore");
+
+    /// <summary>For views to log what they show (IDs and counts only).</summary>
+    public void LogView(string text) => _core.Log(text);
+
+    private void Upsert(Conversation conversation)
+    {
+        // Message requests aren't in the chat list.
+        if (!string.IsNullOrEmpty(conversation.RequestList))
+        {
+            Remove(conversation.Id);
+            return;
+        }
+        if (_conversations.TryGetValue(conversation.Id, out var item))
+        {
+            item.Update(conversation, Account?.Id);
+            // Only when its place changes: the list loses its selection when the selected
+            // chat moves (ChatsView selects it again).
+            var from = Conversations.IndexOf(item);
+            var to = SortedIndex(conversation.LastActivity, except: item);
+            if (from >= 0 && to != from)
+            {
+                Conversations.Move(from, to);
+            }
+        }
+        else
+        {
+            item = new ConversationItem(conversation, Account?.Id);
+            _conversations[conversation.Id] = item;
+            Conversations.Insert(SortedIndex(conversation.LastActivity, except: null), item);
+        }
+    }
+
+    /// <summary>Where a chat goes in the list (newest first), counted without <paramref name="except"/>.</summary>
+    private int SortedIndex(long lastActivity, ConversationItem? except)
+    {
+        var index = 0;
+        foreach (var other in Conversations)
+        {
+            if (other == except)
+            {
+                continue;
+            }
+            if (other.LastActivity < lastActivity)
+            {
+                break;
+            }
+            index++;
+        }
+        return index;
+    }
+
+    // MARK: - Finding chats and people
+
+    /// <summary>
+    /// Your chats whose name, or a member's, contains the text, most recent first
+    /// (NewMessageViewController.existingChats on macOS).
+    /// </summary>
+    public List<ConversationItem> FindChats(string query)
+    {
+        query = query.Trim();
+        if (query.Length == 0)
+        {
+            return [];
+        }
+        var compare = System.Globalization.CultureInfo.CurrentCulture.CompareInfo;
+        const System.Globalization.CompareOptions options =
+            System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace;
+        bool Matches(string? text) => !string.IsNullOrEmpty(text) && compare.IndexOf(text, query, options) >= 0;
+        return Conversations
+            .Where(c => Matches(c.Name) || c.Conversation.Participants.Any(p => p.Id != Account?.Id && Matches(p.Name)))
+            .Take(30)
+            .ToList();
+    }
+
+    /// <summary>People to start a chat with: stored contacts first, then Messenger's own search.</summary>
+    public async Task<List<Participant>> FindPeople(string query, bool includeMessenger)
+    {
+        var found = new List<Participant>();
+        try
+        {
+            found.AddRange(await _core.Call<List<Participant>>("contacts.search", new { text = query }) ?? []);
+            if (includeMessenger)
+            {
+                var more = await _core.Call<List<Participant>>("contacts.searchPeople", new { text = query }) ?? [];
+                found.AddRange(more.Where(p => found.All(f => f.Id != p.Id)));
+            }
+        }
+        catch (CoreException e)
+        {
+            _core.Log("Windows: people search failed: " + e.Message);
+        }
+        return found.Where(p => p.Id != Account?.Id).ToList();
+    }
+
+    /// <summary>The 1:1 chat with someone, created if needed; it's added to the list.</summary>
+    public async Task<ConversationItem?> OpenDirectChat(string userId)
+    {
+        try
+        {
+            if (await _core.Call<Conversation>("threads.open", new { userID = userId }) is not { } conversation)
+            {
+                return null;
+            }
+            Upsert(conversation);
+            return _conversations.GetValueOrDefault(conversation.Id);
+        }
+        catch (CoreException e)
+        {
+            _core.Log($"Windows: opening the chat with {userId} failed: {e.Message}");
+            Error = "Couldn't open the chat: " + e.Message;
+            return null;
+        }
+    }
+
+    /// <summary>Whether the chat is (still) in the list, also while it's being moved.</summary>
+    public bool IsListed(ConversationItem item) => _conversations.TryGetValue(item.Id, out var listed) && listed == item;
+
+    private void Remove(string threadId)
+    {
+        if (!_conversations.Remove(threadId, out var item))
+        {
+            return;
+        }
+        Conversations.Remove(item);
+        if (_open == item)
+        {
+            Close();
+        }
+    }
+
+    /// <summary>The core (re)started: everything comes again from its events.</summary>
+    public void Reset()
+    {
+        Forget();
+        State = "";
+    }
+
+    private void Forget()
+    {
+        Close();
+        _conversations.Clear();
+        Conversations.Clear();
+        Account = null;
+        _threadsRequested = false;
+        _history = null;
+        _historyMore.Clear();
+        HistoryNeedsPin = false;
+    }
+
+    // MARK: - The open chat
+
+    public async Task Open(ConversationItem? item)
+    {
+        if (item == _open)
+        {
+            return;
+        }
+        Close();
+        if (item is null)
+        {
+            return;
+        }
+        OpenChat = item;
+        if (item.Conversation.IsEncrypted)
+        {
+            // Before the first page, as on macOS: the newest messages from the backup.
+            _ = FetchHistory(item, older: false);
+        }
+        try
+        {
+            var page = await _core.Call<MessagesPage>("messages.list", new { threadID = item.Id, limit = PageSize });
+            if (_open != item || page is null)
+            {
+                return;
+            }
+            foreach (var message in page.Messages)
+            {
+                Insert(message);
+            }
+            _storedMore = page.HasMore;
+            UpdateHasMore();
+            _core.Log($"Windows: opened chat {item.Id} (encrypted: {item.Conversation.IsEncrypted}, group: {item.Conversation.IsGroup}): " +
+                      $"{page.Messages.Count} messages, {Messages.Count} shown, more: {page.HasMore}");
+            UpdateEmptyText();
+            MarkOpenChatRead();
+        }
+        catch (CoreException e)
+        {
+            _core.Log($"Windows: opening chat {item.Id} failed: {e.Message}");
+            Error = "Couldn't load the chat: " + e.Message;
+        }
+    }
+
+    /// <summary>What the open chat shows while it has no messages; "" when it has some.</summary>
+    public string EmptyText { get => _emptyText; private set => Set(ref _emptyText, value); }
+
+    /// <summary>The open chat is encrypted and its history needs the PIN: offer to restore it there.</summary>
+    public bool OfferRestoreInChat => EmptyText.Length > 0 && _open?.Conversation.IsEncrypted == true && HistoryNeedsPin;
+
+    private void UpdateEmptyText()
+    {
+        EmptyText = _open is null || Messages.Count > 0 ? "" :
+            !_open.Conversation.IsEncrypted ? "No messages yet." :
+            HistoryNeedsPin ? "This chat is end-to-end encrypted. Restore your encrypted chats with your Messenger PIN to see its earlier messages. New messages appear here either way." :
+            _loadingHistory ? "Loading encrypted history…" :
+            "No messages yet.";
+        Changed(nameof(OfferRestoreInChat));
+    }
+
+    private void UpdateHasMore()
+    {
+        HasMoreMessages = _open is { } item && (_storedMore || HasEarlierHistory(item));
+    }
+
+    public async Task LoadOlder()
+    {
+        var item = _open;
+        if (item is null || _loadingOlder || !HasMoreMessages || Messages.Count == 0)
+        {
+            return;
+        }
+        _loadingOlder = true;
+        try
+        {
+            if (!_storedMore)
+            {
+                // Everything stored is shown: continue in the encrypted backup.
+                await FetchHistory(item, older: true);
+                return;
+            }
+            var page = await _core.Call<MessagesPage>("messages.list",
+                new { threadID = item.Id, before = Messages[0].Timestamp, limit = PageSize });
+            if (_open != item || page is null)
+            {
+                return;
+            }
+            foreach (var message in page.Messages)
+            {
+                Insert(message);
+            }
+            _storedMore = page.HasMore;
+            UpdateHasMore();
+        }
+        catch (CoreException e)
+        {
+            _core.Log($"Windows: loading earlier messages in {item.Id} failed: {e.Message}");
+            Error = "Couldn't load earlier messages: " + e.Message;
+        }
+        finally
+        {
+            _loadingOlder = false;
+        }
+    }
+
+    // MARK: - Encrypted history
+
+    /// <summary>The encrypted chats' history is locked until the Messenger PIN is entered.</summary>
+    public bool HistoryNeedsPin
+    {
+        get => _historyNeedsPin;
+        private set { if (Set(ref _historyNeedsPin, value)) Changed(nameof(OfferRestoreInChat)); }
+    }
+
+    private bool HistoryReady => _history?.Ready == true;
+
+    private bool HasEarlierHistory(ConversationItem item) =>
+        item.Conversation.IsEncrypted && HistoryReady && _historyMore.GetValueOrDefault(item.Id, true);
+
+    private async Task RefreshHistoryStatus()
+    {
+        try
+        {
+            _history = await _core.Call<HistoryStatus>("history.status");
+            HistoryNeedsPin = _history is { Ready: false, NeedsPin: true };
+            _core.Log($"Windows: encrypted history ready: {HistoryReady}, needs PIN: {HistoryNeedsPin}");
+            UpdateEmptyText();
+            UpdateHasMore();
+        }
+        catch (CoreException e)
+        {
+            _core.Log("Windows: encrypted history status unavailable: " + e.Message);
+        }
+    }
+
+    /// <summary>
+    /// One page of the chat's encrypted history: the newest, or the one before what's restored.
+    /// The messages arrive as "historyMessage" events. Failures are shown and never retried
+    /// by themselves.
+    /// </summary>
+    private async Task FetchHistory(ConversationItem item, bool older)
+    {
+        if (!HistoryReady || (older && !_historyMore.GetValueOrDefault(item.Id, true)))
+        {
+            return;
+        }
+        _loadingHistory = true;
+        if (_open == item)
+        {
+            UpdateEmptyText();
+        }
+        await _historyGate.WaitAsync();
+        try
+        {
+            var method = older ? "history.older" : "history.fetch";
+            var page = await _core.Call<HistoryPage>(method, new { threadID = item.Id, limit = 100 });
+            if (page is null)
+            {
+                return;
+            }
+            _historyMore[item.Id] = page.HasMore;
+            _core.Log($"Windows: {method} {item.Id}: received {page.Received}, stored {page.Fetched}, more: {page.HasMore}");
+        }
+        catch (CoreException e)
+        {
+            _core.Log($"Windows: encrypted history for {item.Id} failed: {e.Message}");
+            if (_open == item)
+            {
+                Error = "Couldn't load the encrypted history: " + e.Message;
+            }
+            // The backup may have locked itself (e.g. a new PIN set on another device).
+            await RefreshHistoryStatus();
+        }
+        finally
+        {
+            _historyGate.Release();
+            _loadingHistory = false;
+            if (_open == item)
+            {
+                UpdateHasMore();
+                UpdateEmptyText();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Unlocks the encrypted history with the six-digit Messenger PIN. Returns an error to show,
+    /// or null. A wrong PIN uses one of Messenger's limited attempts, so this is only called
+    /// for an explicit Restore, never retried.
+    /// </summary>
+    public async Task<string?> RestoreHistory(string pin)
+    {
+        if (_restoring)
+        {
+            return "Restoring is already in progress.";
+        }
+        if (pin.Length != 6 || !pin.All(char.IsAsciiDigit))
+        {
+            return "Enter exactly six digits. No PIN attempt was made.";
+        }
+        _restoring = true;
+        try
+        {
+            _history = await _core.Call<HistoryStatus>("history.restore", new { pin });
+            HistoryNeedsPin = _history is { Ready: false, NeedsPin: true };
+            _core.Log($"Windows: encrypted history restore: ready {HistoryReady}");
+            if (!HistoryReady)
+            {
+                return "The encrypted history is still locked.";
+            }
+            _historyMore.Clear();
+            if (_open is { Conversation.IsEncrypted: true } item)
+            {
+                _ = FetchHistory(item, older: false);
+            }
+            return null;
+        }
+        catch (CoreException e)
+        {
+            _core.Log("Windows: encrypted history restore failed: " + e.Message);
+            return e.Message;
+        }
+        finally
+        {
+            _restoring = false;
+            UpdateEmptyText();
+            UpdateHasMore();
+        }
+    }
+
+    public async Task Send(string text)
+    {
+        var item = _open;
+        if (item is null || string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+        try
+        {
+            // The core shows it as pending at once (a "message" event), then resolves it.
+            await _core.Call("messages.send", new { threadID = item.Id, text });
+        }
+        catch (CoreException e)
+        {
+            _core.Log($"Windows: sending in {item.Id} failed: {e.Message}");
+            Error = "Couldn't send the message: " + e.Message;
+        }
+    }
+
+    public void SetTyping(bool isTyping)
+    {
+        if (_open is { } item)
+        {
+            _core.Post("threads.typing", new { threadID = item.Id, isTyping });
+        }
+    }
+
+    private void Close()
+    {
+        if (_open is { } open)
+        {
+            _core.Log($"Windows: closed chat {open.Id}");
+        }
+        OpenChat = null;
+        Messages.Clear();
+        _storedMore = false;
+        HasMoreMessages = false;
+        _typing.Clear();
+        _typingGeneration.Clear();
+        TypingText = "";
+        EmptyText = "";
+    }
+
+    private void MarkOpenChatRead()
+    {
+        if (_open is { } item && IsActive && item.Conversation.UnreadCount > 0)
+        {
+            _core.Post("threads.markRead", new { threadID = item.Id });
+        }
+    }
+
+    private void Upsert(ChatMessage message, bool historical)
+    {
+        // Sends only (a local echo, or the message that confirms one), not your synced history.
+        var tracked = !string.IsNullOrEmpty(message.PendingId) || message.Status == "pending";
+        if (message.ThreadId != _open?.Id)
+        {
+            if (tracked)
+            {
+                _core.Log($"Windows: own message {message.Id} (pending {message.PendingId}, {message.Status}) in {message.ThreadId}, not the open chat {_open?.Id}");
+            }
+            return;
+        }
+        if (Messages.FirstOrDefault(m => m.Id == message.Id) is { } existing)
+        {
+            existing.Update(message);
+            if (tracked)
+            {
+                _core.Log($"Windows: own message {message.Id} updated (pending {message.PendingId}, {message.Status})");
+            }
+            return;
+        }
+        if (tracked)
+        {
+            var echo = message.PendingId is { Length: > 0 } p && p != message.Id && Messages.Any(m => m.Id == p);
+            _core.Log($"Windows: own message {message.Id} added (pending {message.PendingId}, {message.Status}), replaces echo: {echo}");
+        }
+        Insert(message);
+        if (!message.IsFromMe && !historical)
+        {
+            ClearTyping(message.SenderId);
+            if (IsActive)
+            {
+                _core.Post("threads.markRead", new { threadID = message.ThreadId });
+            }
+        }
+    }
+
+    /// <summary>Adds a message in time order, replacing its local echo.</summary>
+    private void Insert(ChatMessage message)
+    {
+        if (Messages.Any(m => m.Id == message.Id))
+        {
+            return;
+        }
+        if (message.PendingId is { Length: > 0 } pendingId && pendingId != message.Id &&
+            Messages.FirstOrDefault(m => m.Id == pendingId) is { } echo)
+        {
+            Messages.Remove(echo);
+        }
+        var index = Messages.Count;
+        while (index > 0 && Messages[index - 1].Timestamp > message.Timestamp)
+        {
+            index--;
+        }
+        Messages.Insert(index, new MessageItem(message, SenderName(message)));
+        EmptyText = "";
+    }
+
+    private void Resolve(PendingResolvedEvent resolved)
+    {
+        var echo = resolved.ThreadId == _open?.Id ? Messages.FirstOrDefault(m => m.Id == resolved.PendingId) : null;
+        _core.Log($"Windows: pending {resolved.PendingId} resolved as {resolved.MessageId} (error: {resolved.Error ?? "none"}), " +
+                  $"echo shown: {echo is not null}, message shown: {Messages.Any(m => m.Id == resolved.MessageId)}");
+        if (echo is null)
+        {
+            return;
+        }
+        if (resolved.Error is { Length: > 0 })
+        {
+            echo.MarkFailed();
+        }
+        else if (resolved.MessageId is { } id && Messages.Any(m => m.Id == id))
+        {
+            // The real message already arrived; drop the local echo.
+            Messages.Remove(echo);
+        }
+    }
+
+    private string SenderName(ChatMessage message)
+    {
+        if (message.IsFromMe || message.IsSystem || _open is not { Conversation.IsGroup: true } item)
+        {
+            return "";
+        }
+        return item.Conversation.Participants.FirstOrDefault(p => p.Id == message.SenderId)?.Name ?? "";
+    }
+
+    private void SetTyping(TypingEvent typing)
+    {
+        if (typing.ThreadId != _open?.Id || typing.SenderId == Account?.Id)
+        {
+            return;
+        }
+        if (!typing.IsTyping)
+        {
+            ClearTyping(typing.SenderId);
+            return;
+        }
+        var name = _open.Conversation.Participants.FirstOrDefault(p => p.Id == typing.SenderId)?.Name ?? "";
+        _typing[typing.SenderId] = name.Split(' ')[0];
+        var generation = _typingGeneration[typing.SenderId] = _typingGeneration.GetValueOrDefault(typing.SenderId) + 1;
+        UpdateTypingText();
+        // Messenger doesn't always say when someone stops: forget it after a while without news.
+        var item = _open;
+        _ = Task.Delay(TimeSpan.FromSeconds(15)).ContinueWith(_ =>
+        {
+            if (_open == item && _typingGeneration.GetValueOrDefault(typing.SenderId) == generation)
+            {
+                ClearTyping(typing.SenderId);
+            }
+        }, TaskScheduler.FromCurrentSynchronizationContext());
+    }
+
+    private void ClearTyping(string senderId)
+    {
+        _typingGeneration.Remove(senderId);
+        if (_typing.Remove(senderId))
+        {
+            UpdateTypingText();
+        }
+    }
+
+    private void UpdateTypingText()
+    {
+        var names = _typing.Values.Where(n => n.Length > 0).ToList();
+        TypingText = _typing.Count == 0 ? "" :
+            names.Count == 0 || _open?.Conversation.IsGroup != true ? "Typing…" :
+            string.Join(", ", names) + (names.Count == 1 ? " is typing…" : " are typing…");
+    }
+}
