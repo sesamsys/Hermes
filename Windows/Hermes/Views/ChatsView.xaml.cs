@@ -522,6 +522,11 @@ public sealed partial class ChatsView : UserControl
                 Add("\uE838", "Show in Folder", () => _ = Store.ShowAttachmentInFolder(attachment));
             }
         }
+        // A Find in Chat match: back to the chat, at this message.
+        if (Store.IsSearching && Store.SearchResults.Contains(message))
+        {
+            Add("\uE8A7", "Show in Chat", () => _ = RevealMessage(message.Id));
+        }
         if (canAct)
         {
             Add("\uE97A", "Reply", () =>
@@ -543,6 +548,8 @@ public sealed partial class ChatsView : UserControl
             {
                 Add("\uE711", $"Remove Reaction {custom}", () => _ = Store.React(message, custom));
             }
+            var pinned = message.Message.IsPinned;
+            Add(pinned ? "\uE77A" : "\uE718", pinned ? "Unpin Message" : "Pin Message", () => _ = Store.SetPinned(message, !pinned));
             if (message.CanEdit)
             {
                 Add("\uE70F", "Edit (Ctrl+E)", () => StartEditing(message));
@@ -996,6 +1003,115 @@ public sealed partial class ChatsView : UserControl
         if (name.Length > 0 && name != chat.Name)
         {
             await Store.RenameGroup(chat, name);
+        }
+    }
+
+    // MARK: - Pinned messages (PinnedMessagesViewController on macOS)
+
+    private async void Pinned_Click(object sender, RoutedEventArgs e)
+    {
+        var pinned = await Store.PinnedMessages();
+        var flyout = new Flyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
+        var panel = new StackPanel { Width = 340, Spacing = 6 };
+        panel.Children.Add(new TextBlock { Text = "Pinned Messages", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        if (pinned.Count == 0)
+        {
+            panel.Children.Add(new TextBlock
+            {
+                Text = "No pinned messages",
+                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            });
+        }
+        var list = new ListView { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true, MaxHeight = 420 };
+        foreach (var message in pinned)
+        {
+            var row = new StackPanel { Padding = new Thickness(0, 6, 0, 6), Spacing = 2, Tag = message };
+            var top = new Grid { ColumnSpacing = 8 };
+            top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            top.Children.Add(new TextBlock
+            {
+                Text = message.IsFromMe ? "You" : Store.NameOf(message.Message.SenderId),
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            });
+            var time = new TextBlock
+            {
+                Text = Formatting.ListTime(message.Timestamp),
+                Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            };
+            Grid.SetColumn(time, 1);
+            top.Children.Add(time);
+            row.Children.Add(top);
+            row.Children.Add(new TextBlock
+            {
+                Text = Notifier.Body(message.Message),
+                MaxLines = 2,
+                TextWrapping = TextWrapping.Wrap,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            });
+            // Right-click: Reveal in the Chat, Unpin.
+            var menu = new MenuFlyout();
+            var reveal = new MenuFlyoutItem { Text = "Reveal in the Chat", Icon = new FontIcon { Glyph = "\uE8A7" } };
+            reveal.Click += (_, _) =>
+            {
+                flyout.Hide();
+                _ = RevealMessage(message.Id);
+            };
+            var unpin = new MenuFlyoutItem { Text = "Unpin", Icon = new FontIcon { Glyph = "\uE77A" } };
+            unpin.Click += (_, _) =>
+            {
+                flyout.Hide();
+                _ = Store.SetPinned(message, false);
+            };
+            menu.Items.Add(reveal);
+            menu.Items.Add(unpin);
+            row.ContextFlyout = menu;
+            list.Items.Add(row);
+        }
+        list.ItemClick += (_, args) =>
+        {
+            if (args.ClickedItem is FrameworkElement { Tag: MessageItem message })
+            {
+                flyout.Hide();
+                _ = RevealMessage(message.Id);
+            }
+        };
+        if (pinned.Count > 0)
+        {
+            panel.Children.Add(list);
+        }
+        flyout.Content = panel;
+        flyout.ShowAt(PinnedButton);
+    }
+
+    /// <summary>Scrolls the chat to the message (loading older pages if needed) and highlights it for a moment.</summary>
+    private async Task RevealMessage(string messageId)
+    {
+        CloseFind(focusCompose: false);
+        var item = await Store.Reveal(messageId);
+        if (item is null)
+        {
+            Store.Error = "That message isn't in the loaded history.";
+            return;
+        }
+        SetFollowEnd(false);
+        MessageList.ScrollIntoView(item, ScrollIntoViewAlignment.Leading);
+        MessageList.UpdateLayout();
+        if (MessageList.ContainerFromItem(item) is ListViewItem container)
+        {
+            container.Background = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"];
+            var fade = DispatcherQueue.CreateTimer();
+            fade.Interval = TimeSpan.FromSeconds(1.5);
+            fade.IsRepeating = false;
+            fade.Tick += (timer, _) =>
+            {
+                timer.Stop();
+                container.ClearValue(BackgroundProperty);
+            };
+            fade.Start();
         }
     }
 

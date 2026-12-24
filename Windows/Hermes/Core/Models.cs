@@ -39,6 +39,8 @@ public sealed class Conversation
     /// <summary>A message request: "mayKnow" or "spam". Not shown in the chat list.</summary>
     [JsonPropertyName("requestList")] public string? RequestList { get; set; }
     [JsonPropertyName("participants")] public List<Participant> Participants { get; set; } = [];
+    /// <summary>Pinned messages' IDs, newest pin first.</summary>
+    [JsonPropertyName("pinnedMessageIDs")] public List<string>? PinnedMessageIds { get; set; }
 }
 
 public static class AttachmentKind
@@ -134,6 +136,7 @@ public sealed class ChatMessage
     [JsonPropertyName("isUnsent")] public bool IsUnsent { get; set; }
     [JsonPropertyName("isEdited")] public bool IsEdited { get; set; }
     [JsonPropertyName("pendingID")] public string? PendingId { get; set; }
+    [JsonPropertyName("isPinned")] public bool IsPinned { get; set; }
     /// <summary>Earlier versions of an edited message (oldest first), as far as Hermes saw them.</summary>
     [JsonPropertyName("previousTexts")] public List<string>? PreviousTexts { get; set; }
 }

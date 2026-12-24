@@ -70,7 +70,14 @@ public sealed class ChatStore : Observable
     public ConversationItem? OpenChat
     {
         get => _open;
-        private set { if (Set(ref _open, value)) Changed(nameof(HasOpenChat)); }
+        private set
+        {
+            if (Set(ref _open, value))
+            {
+                Changed(nameof(HasOpenChat));
+                Changed(nameof(OpenChatHasPins));
+            }
+        }
     }
 
     public bool HasOpenChat => _open is not null;
@@ -291,6 +298,10 @@ public sealed class ChatStore : Observable
         if (_conversations.TryGetValue(conversation.Id, out var item))
         {
             item.Update(conversation, Account?.Id);
+            if (item == _open)
+            {
+                Changed(nameof(OpenChatHasPins)); // Pinned or unpinned here or elsewhere.
+            }
             // Only when its place changes: the list loses its selection when the selected
             // chat moves (ChatsView selects it again).
             var from = Conversations.IndexOf(item);
@@ -738,6 +749,79 @@ public sealed class ChatStore : Observable
             UpdateEmptyText();
             UpdateHasMore();
         }
+    }
+
+    // MARK: - Pinned messages
+
+    /// <summary>The open chat has pinned messages: the pin button by its name shows.</summary>
+    public bool OpenChatHasPins => _open?.Conversation.PinnedMessageIds is { Count: > 0 };
+
+    public async Task SetPinned(MessageItem message, bool pinned)
+    {
+        if (!message.CanAct || _open is not { } item)
+        {
+            return;
+        }
+        try
+        {
+            // The message and the chat come back with the pin as events.
+            await _core.Call("messages.setPinned", new { threadID = item.Id, messageID = message.Id, pinned });
+            _core.Log($"Windows: {(pinned ? "pinned" : "unpinned")} {message.Id}");
+        }
+        catch (CoreException e)
+        {
+            _core.Log($"Windows: {(pinned ? "pinning" : "unpinning")} {message.Id} failed: {e.Message}");
+            Error = $"Couldn't {(pinned ? "pin" : "unpin")} the message: " + e.Message;
+        }
+    }
+
+    /// <summary>The open chat's pinned messages, newest pin first, from the database (so old pins show too).</summary>
+    public async Task<List<MessageItem>> PinnedMessages()
+    {
+        if (_open is not { } item)
+        {
+            return [];
+        }
+        try
+        {
+            var page = await _core.Call<MessagesPage>("messages.pinned", new { threadID = item.Id });
+            return (page?.Messages ?? []).Select(m => new MessageItem(m, SenderName(m), Media, NameOf)).ToList();
+        }
+        catch (CoreException e)
+        {
+            _core.Log($"Windows: listing pinned messages in {item.Id} failed: {e.Message}");
+            return [];
+        }
+    }
+
+    /// <summary>
+    /// The message in the open chat's list, loading older pages until it's there (at most 30),
+    /// or null if it couldn't be found (revealing a pinned message).
+    /// </summary>
+    public async Task<MessageItem?> Reveal(string messageId)
+    {
+        var item = _open;
+        var stalled = 0;
+        for (var pages = 0; item is not null && _open == item && pages <= 30 && stalled < 3; pages++)
+        {
+            if (Messages.FirstOrDefault(m => m.Id == messageId) is { } found)
+            {
+                return found;
+            }
+            if (!HasMoreMessages)
+            {
+                break;
+            }
+            var before = Messages.Count;
+            await LoadOlder();
+            if (Messages.Count == before)
+            {
+                // Encrypted history arrives as events a moment later (or a load was running).
+                await Task.Delay(400);
+                stalled = Messages.Count == before ? stalled + 1 : 0;
+            }
+        }
+        return Messages.FirstOrDefault(m => m.Id == messageId);
     }
 
     // MARK: - Chat actions (the chat list's menu)

@@ -160,6 +160,11 @@ GIF files animate in the chat (WinUI's `BitmapImage` plays them).
   Escape cancels, and either way what you were writing comes back. A refused edit explains
   Messenger's limits (15 minutes after sending, five times). **Unsend…** asks first, then
   removes it for everyone (`messages.unsend`). Hovering "Edited" shows the earlier versions.
+  **Pin Message / Unpin Message** (`messages.setPinned`); pinned ones have "📌 Pinned" above
+  them, and a pin button by the chat's name (while it has pins) lists them (`messages.pinned`,
+  from the database, newest pin first; `PinnedMessagesViewController` on macOS). Clicking one
+  reveals it in the chat (older pages load until it's there) and highlights it for a moment;
+  right-click: Reveal in the Chat, Unpin. A Find in Chat match's menu has **Show in Chat**.
 - **Notifications** (`Core/Notifier.cs`, Windows App SDK `AppNotificationManager`, registered
   as "Hermes" with its icon, since the app isn't packaged): new messages from others and
   reactions to yours, with the sender's picture, Reply (a text field) and Mark as Read; a
@@ -175,7 +180,7 @@ GIF files animate in the chat (WinUI's `BitmapImage` plays them).
   a packaged app). Shown only while "Show badges on taskbar apps" is on in Windows settings.
 
 Not in it yet: playing GIFs that Messenger sends as MP4 videos in the chat itself (a play
-button; they play in the viewer), voice message playback in the chat, link previews' pictures, recent reactions in the menu, @mentions, pinning, jumping from a Find in Chat match to it in the chat, group chats from New Chat,
+button; they play in the viewer), voice message playback in the chat, link previews' pictures, recent reactions in the menu, @mentions, group chats from New Chat,
 chat themes, read pictures, chats in their own windows, multiple accounts, logging out.
 
 ### Testing it
@@ -197,7 +202,7 @@ Useful lines: `opened chat … N messages`, `closed chat …` (only when you pic
 `notification reply|markRead|open for …`, `reaction set on|removed from …`, `replying to …`,
 `edited …`, `unsent …`, `searched …: N found, M older pages fetched`, `marked … read|unread`,
 `muted|unmuted …`, `deleting|leaving|blocking|renaming … done|failed`,
-`searched all chats: N messages found`.
+`searched all chats: N messages found`, `pinned|unpinned …`.
 
 Notifications need a message from someone else (your own don't notify); with the chat open
 and the window in front, none is shown. Windows' Focus / Do not disturb hides them too.
@@ -280,7 +285,7 @@ URL to open by hand). Firefox isn't supported yet (it registers hosts under
 
 | Part | Work |
 |---|---|
-| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Next: pinned messages, message requests, group members, a chat list filter (Unread, Groups). |
+| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Next: message requests, group members, a chat list filter (Unread, Groups). |
 | Key storage | `device.json`, `e2ee.db` and the session rely on the profile folder's ACL. Consider an explicit owner-only ACL or DPAPI. |
 | Updates and installer | Sparkle → MSIX / Velopack / WinGet; the installer would also register the sign-in host. |
 | Firefox sign-in | A Firefox build of the extension and its host registration. |

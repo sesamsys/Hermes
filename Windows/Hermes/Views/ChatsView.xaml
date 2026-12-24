@@ -76,6 +76,8 @@
         <DataTemplate x:Key="OutgoingTemplate" x:DataType="vm:MessageItem">
             <StackPanel HorizontalAlignment="Right" Margin="96,2,16,2" Spacing="2" Background="Transparent"
                         ContextRequested="Message_ContextRequested" DoubleTapped="Message_DoubleTapped">
+                <TextBlock Text="📌 Pinned" Visibility="{x:Bind PinnedVisibility, Mode=OneWay}" HorizontalAlignment="Right"
+                           Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <TextBlock Text="{x:Bind Reply, Mode=OneWay}" Visibility="{x:Bind ReplyVisibility, Mode=OneWay}" HorizontalAlignment="Right"
                            MaxLines="1" TextTrimming="CharacterEllipsis" MaxWidth="420"
                            Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
@@ -99,6 +101,8 @@
             <StackPanel HorizontalAlignment="Left" Margin="16,2,96,2" Spacing="2" Background="Transparent"
                         ContextRequested="Message_ContextRequested" DoubleTapped="Message_DoubleTapped">
                 <TextBlock Text="{x:Bind SenderName}" Visibility="{x:Bind SenderVisibility}" Margin="12,4,0,0"
+                           Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock Text="📌 Pinned" Visibility="{x:Bind PinnedVisibility, Mode=OneWay}" Margin="12,0,0,0"
                            Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <TextBlock Text="{x:Bind Reply, Mode=OneWay}" Visibility="{x:Bind ReplyVisibility, Mode=OneWay}" Margin="12,0,0,0"
                            MaxLines="1" TextTrimming="CharacterEllipsis" MaxWidth="420"
@@ -262,11 +266,18 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="{x:Bind Store.OpenChat.Name, Mode=OneWay, FallbackValue=''}" VerticalAlignment="Center"
                                Style="{StaticResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                    <Button Grid.Column="1" Click="FindInChat_Click" Background="Transparent" BorderThickness="0"
-                            ToolTipService.ToolTip="Find in Chat (Ctrl+Shift+F)" AutomationProperties.Name="Find in Chat"
-                            Visibility="{x:Bind Store.HasOpenChat, Mode=OneWay}">
-                        <FontIcon Glyph="&#xE721;" FontSize="16" />
-                    </Button>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                        <Button x:Name="PinnedButton" Click="Pinned_Click" Background="Transparent" BorderThickness="0"
+                                ToolTipService.ToolTip="Pinned Messages" AutomationProperties.Name="Pinned Messages"
+                                Visibility="{x:Bind Store.OpenChatHasPins, Mode=OneWay}">
+                            <FontIcon Glyph="&#xE718;" FontSize="16" />
+                        </Button>
+                        <Button Click="FindInChat_Click" Background="Transparent" BorderThickness="0"
+                                ToolTipService.ToolTip="Find in Chat (Ctrl+Shift+F)" AutomationProperties.Name="Find in Chat"
+                                Visibility="{x:Bind Store.HasOpenChat, Mode=OneWay}">
+                            <FontIcon Glyph="&#xE721;" FontSize="16" />
+                        </Button>
+                    </StackPanel>
                 </Grid>
                 <Grid x:Name="FindBar" Visibility="Collapsed" ColumnSpacing="8">
                     <Grid.ColumnDefinitions>

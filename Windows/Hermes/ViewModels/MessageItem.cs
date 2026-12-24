@@ -65,6 +65,10 @@ public sealed class MessageItem : Observable
 
     /// <summary>Yours and on Messenger: can be unsent.</summary>
     public bool CanUnsend => IsFromMe && CanAct;
+
+    /// <summary>"📌 Pinned" above the message.</summary>
+    public Visibility PinnedVisibility { get => _pinned; private set => Set(ref _pinned, value); }
+    private Visibility _pinned = Visibility.Collapsed;
     public Visibility StatusVisibility => Status.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string Reactions { get => _reactions; private set { if (Set(ref _reactions, value)) Changed(nameof(ReactionsVisibility)); } }
     public Visibility ReactionsVisibility => Reactions.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -90,6 +94,7 @@ public sealed class MessageItem : Observable
             "failed" => "Not delivered",
             _ => message.IsEdited && !message.IsUnsent ? "Edited" : "",
         };
+        PinnedVisibility = message.IsPinned && !message.IsUnsent ? Visibility.Visible : Visibility.Collapsed;
         EarlierVersions = message.IsEdited && !message.IsUnsent && message.PreviousTexts is { Count: > 0 } earlier
             ? "Earlier versions:\n" + string.Join("\n", Enumerable.Reverse(earlier).Select(t => "• " + t.ReplaceLineEndings(" ")))
             : null;
