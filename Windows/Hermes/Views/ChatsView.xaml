@@ -51,6 +51,41 @@
                                   Visibility="{x:Bind PlayVisibility, Mode=OneWay}" />
                     </Grid>
                 </Border>
+                <!-- A voice message, played here (VoicePlayer): play/pause, the place in it (drag to
+                     go elsewhere), the time, and the speed (1×, 1.5×, 2×, for all of them). -->
+                <Border Visibility="{x:Bind VoiceVisibility}" Background="{ThemeResource IncomingBubbleBrush}" CornerRadius="20"
+                        Padding="4,4,8,4" Width="280">
+                    <StackPanel>
+                        <Grid ColumnSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Button Width="32" Height="32" Padding="0" CornerRadius="16" Click="VoicePlay_Click"
+                                    Background="{ThemeResource OutgoingBubbleBrush}" BorderThickness="0"
+                                    ToolTipService.ToolTip="{x:Bind PlayLabel, Mode=OneWay}" AutomationProperties.Name="{x:Bind PlayLabel, Mode=OneWay}">
+                                <Grid>
+                                    <FontIcon Glyph="{x:Bind PlayGlyph, Mode=OneWay}" FontSize="14" Foreground="White" />
+                                    <ProgressRing Width="28" Height="28" IsActive="True" Foreground="White"
+                                                  Visibility="{x:Bind VoiceLoadingVisibility, Mode=OneWay}" />
+                                </Grid>
+                            </Button>
+                            <Slider Grid.Column="1" Minimum="0" Maximum="{x:Bind SliderMaximum, Mode=OneWay}" Value="{x:Bind Position, Mode=OneWay}"
+                                    IsEnabled="{x:Bind CanSeek, Mode=OneWay}" StepFrequency="0.1" IsThumbToolTipEnabled="False"
+                                    VerticalAlignment="Center" ValueChanged="VoiceSeek_ValueChanged" AutomationProperties.Name="Position" />
+                            <TextBlock Grid.Column="2" Text="{x:Bind TimeText, Mode=OneWay}" VerticalAlignment="Center" FontSize="12"
+                                       Foreground="{ThemeResource IncomingTextBrush}" />
+                            <Button Grid.Column="3" Content="{x:Bind SpeedText, Mode=OneWay}" Click="VoiceSpeed_Click" Padding="6,2" MinWidth="0"
+                                    FontSize="12" Background="Transparent" BorderThickness="0" Foreground="{ThemeResource IncomingTextBrush}"
+                                    ToolTipService.ToolTip="Playback speed" AutomationProperties.Name="Playback speed" />
+                        </Grid>
+                        <TextBlock Text="{x:Bind VoiceError, Mode=OneWay}" Visibility="{x:Bind VoiceErrorVisibility, Mode=OneWay}"
+                                   TextWrapping="Wrap" Margin="8,2,4,2" Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                    </StackPanel>
+                </Border>
                 <Border Visibility="{x:Bind PillVisibility}" Background="{ThemeResource IncomingBubbleBrush}" CornerRadius="16"
                         Padding="12,8" MaxWidth="320">
                     <Grid ColumnSpacing="10">

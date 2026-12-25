@@ -71,8 +71,16 @@ public sealed partial class ChatsView : UserControl
     private bool _backdropLoading;
     private string? _backdropFailedUrl;
 
+    private string? _themedChatId;
+
     private void ApplyTheme()
     {
+        // Another chat: what was playing there stops.
+        if (Store.OpenChat?.Id != _themedChatId)
+        {
+            _themedChatId = Store.OpenChat?.Id;
+            VoicePlayer.Shared.Stop();
+        }
         ChatTheme.Set(Store.OpenChat?.Conversation, ActualTheme == ElementTheme.Dark);
         var variant = Store.OpenChat is null ? null : ChatTheme.Background;
         ChatBackdrop.Visibility = variant is null ? Visibility.Collapsed : Visibility.Visible;
@@ -814,6 +822,35 @@ public sealed partial class ChatsView : UserControl
         if (args.NewValue is AttachmentItem item)
         {
             item.LoadPicture(sender.XamlRoot?.RasterizationScale ?? 1.5);
+            item.LoadDuration();
+        }
+    }
+
+    // MARK: - Voice messages (VoicePlayer)
+
+    private async void VoicePlay_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is AttachmentItem { IsVoice: true } item)
+        {
+            await VoicePlayer.Shared.Toggle(item);
+        }
+    }
+
+    private void VoiceSpeed_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is AttachmentItem { IsVoice: true } item)
+        {
+            VoicePlayer.Shared.NextSpeed(item);
+        }
+    }
+
+    /// <summary>A drag on the slider (the player moving it changes it by less than this).</summary>
+    private void VoiceSeek_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is AttachmentItem { IsVoice: true, CanSeek: true } item &&
+            Math.Abs(e.NewValue - item.Position) > 0.5)
+        {
+            VoicePlayer.Shared.Seek(item, e.NewValue);
         }
     }
 
@@ -838,7 +875,8 @@ public sealed partial class ChatsView : UserControl
 
     private void Attachment_Tapped(object sender, TappedRoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is AttachmentItem item)
+        // A voice message plays in the chat (its buttons); its menu has Open in App.
+        if ((sender as FrameworkElement)?.DataContext is AttachmentItem { IsVoice: false } item)
         {
             e.Handled = true;
             Open(item);

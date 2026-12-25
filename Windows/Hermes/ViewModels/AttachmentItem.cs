@@ -38,7 +38,118 @@ public sealed class AttachmentItem : Observable
 
     public bool IsPicture { get; }
     public Visibility PictureVisibility => IsPicture ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility PillVisibility => IsPicture ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility PillVisibility => IsPicture || IsVoice ? Visibility.Collapsed : Visibility.Visible;
+
+    // MARK: Voice messages (played in the chat by VoicePlayer)
+
+    private double _duration;
+    private double _position;
+    private bool _playing;
+    private bool _voiceLoading;
+    private string _voiceError = "";
+    private bool _durationRequested;
+
+    public bool IsVoice => Attachment.Kind == AttachmentKind.Audio;
+    public Visibility VoiceVisibility => IsVoice ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>Seconds; 0 until known (from the file, or once it plays).</summary>
+    public double Duration
+    {
+        get => _duration;
+        private set
+        {
+            if (Set(ref _duration, value))
+            {
+                Changed(nameof(SliderMaximum));
+                Changed(nameof(CanSeek));
+                Changed(nameof(TimeText));
+            }
+        }
+    }
+    public double Position { get => _position; private set { if (Set(ref _position, value)) Changed(nameof(TimeText)); } }
+    /// <summary>The slider's end (1 while the length isn't known, so it can't be dragged yet).</summary>
+    public double SliderMaximum => Duration > 0 ? Duration : 1;
+    public bool CanSeek => Duration > 0;
+    public string PlayGlyph => _playing ? "\uE769" : "\uE768";
+    public string PlayLabel => _playing ? "Pause" : "Play";
+    public Visibility VoiceLoadingVisibility => _voiceLoading ? Visibility.Visible : Visibility.Collapsed;
+    public string SpeedText => VoicePlayer.Shared.SpeedText;
+    public string VoiceError { get => _voiceError; private set { if (Set(ref _voiceError, value)) Changed(nameof(VoiceErrorVisibility)); } }
+    public Visibility VoiceErrorVisibility => VoiceError.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>"0:12 / 0:45" while it's started, else its length.</summary>
+    public string TimeText => Duration <= 0 ? (Position > 0 ? Clock(Position) : "")
+        : Position > 0 || _playing ? $"{Clock(Position)} / {Clock(Duration)}" : Clock(Duration);
+
+    private static string Clock(double seconds)
+    {
+        var span = TimeSpan.FromSeconds(Math.Max(0, Math.Round(seconds)));
+        return span.TotalHours >= 1 ? span.ToString(@"h\:mm\:ss") : span.ToString(@"m\:ss");
+    }
+
+    public Task<string?> VoiceFile() => _media.LocalFile(Message, Attachment);
+
+    /// <summary>Its row is shown: the length, from the file (downloaded once).</summary>
+    public async void LoadDuration()
+    {
+        if (!IsVoice || _durationRequested || Duration > 0)
+        {
+            return;
+        }
+        _durationRequested = true;
+        // Called while the list lays out its rows: the file is opened after this pass.
+        await Task.Yield();
+        if (await VoiceFile() is not { } path)
+        {
+            return;
+        }
+        try
+        {
+            var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(path);
+            var properties = await file.Properties.GetMusicPropertiesAsync();
+            if (properties.Duration.TotalSeconds > 0 && Duration <= 0)
+            {
+                Duration = properties.Duration.TotalSeconds;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or System.Runtime.InteropServices.COMException)
+        {
+            // The length shows once it plays.
+        }
+    }
+
+    public void SetVoiceState(bool playing, bool loading, string? error = null)
+    {
+        _playing = playing;
+        _voiceLoading = loading;
+        if (playing || error is not null)
+        {
+            VoiceError = error ?? "";
+        }
+        Changed(nameof(PlayGlyph));
+        Changed(nameof(PlayLabel));
+        Changed(nameof(VoiceLoadingVisibility));
+        Changed(nameof(TimeText));
+    }
+
+    public void SetDuration(double seconds)
+    {
+        if (seconds > 0)
+        {
+            Duration = seconds;
+        }
+    }
+
+    public void ShowPosition(double seconds) => Position = Duration > 0 ? Math.Min(seconds, Duration) : seconds;
+
+    public void SpeedChanged() => Changed(nameof(SpeedText));
+
+    /// <summary>Windows couldn't play it (a format it has no decoder for, or a broken file).</summary>
+    public void VoiceFailed(string reason)
+    {
+        _media.Log($"Windows: playing voice message {Attachment.Id} of {Message.Id} failed: {reason}");
+        SetVoiceState(playing: false, loading: false, error: "Windows can't play this voice message here. Right-click › Open plays it in another app.");
+    }
     public double DisplayWidth { get; }
     public double DisplayHeight { get; }
     /// <summary>Stickers have no frame; other pictures have rounded corners on a gray placeholder.</summary>

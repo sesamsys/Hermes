@@ -33,6 +33,9 @@ public sealed class MediaService(HermesCore core)
 
     private static string Key(ChatMessage message, Attachment attachment) => message.Id + "/" + attachment.Id;
 
+    /// <summary>A line in core.log (source=app).</summary>
+    public void Log(string text) => _core.Log(text);
+
     /// <summary>The attachment's file on this PC, downloaded (and decrypted) the first time; null if that failed.</summary>
     public Task<string?> LocalFile(ChatMessage message, Attachment attachment)
     {
