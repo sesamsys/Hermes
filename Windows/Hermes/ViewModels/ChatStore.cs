@@ -68,6 +68,9 @@ public sealed class ChatStore : Observable
         _ => "",
     };
 
+    /// <summary>Another chat was opened, or the open one changed (its theme, for one).</summary>
+    public event Action? OpenChatUpdated;
+
     public ConversationItem? OpenChat
     {
         get => _open;
@@ -76,6 +79,7 @@ public sealed class ChatStore : Observable
             var previous = _open;
             if (Set(ref _open, value))
             {
+                OpenChatUpdated?.Invoke();
                 Changed(nameof(HasOpenChat));
                 Changed(nameof(OpenChatHasPins));
                 Changed(nameof(OpenChatIsGroup));
@@ -317,6 +321,7 @@ public sealed class ChatStore : Observable
             item.Update(conversation, Account?.Id);
             if (item == _open)
             {
+                OpenChatUpdated?.Invoke(); // Its theme, for one.
                 Changed(nameof(OpenChatHasPins)); // Pinned or unpinned here or elsewhere.
                 Changed(nameof(OpenChatIsGroup));
                 Changed(nameof(OpenChatIsRequest));
@@ -753,12 +758,44 @@ public sealed class ChatStore : Observable
             {
                 _core.Post("threads.fetchExtras", new { threadID = item.Id });
             }
+            // A theme that arrived only as a sampled color: the chat's row has the theme's ID,
+            // and with it the catalog's real gradient stops (as on macOS).
+            if (!item.Conversation.IsEncrypted && (item.Conversation.BubbleColors?.Count ?? 0) < 2)
+            {
+                _core.Post("threads.refreshTheme", new { threadID = item.Id });
+            }
+            _ = RefreshThemeWhileOpen(item);
         }
         catch (CoreException e)
         {
             _core.Log($"Windows: opening chat {item.Id} failed: {e.Message}");
             Error = "Couldn't load the chat: " + e.Message;
         }
+    }
+
+    /// <summary>Which opening's theme refresh is current (an older one stops).</summary>
+    private int _themeRefreshes;
+
+    /// <summary>Every 10 minutes while the chat is open: another device may change its theme.</summary>
+    private async Task RefreshThemeWhileOpen(ConversationItem item)
+    {
+        var generation = ++_themeRefreshes;
+        while (true)
+        {
+            await Task.Delay(TimeSpan.FromMinutes(10));
+            if (_open != item || generation != _themeRefreshes)
+            {
+                return;
+            }
+            _core.Post("threads.refreshTheme", new { threadID = item.Id });
+        }
+    }
+
+    /// <summary>A theme background's link didn't work: the core fetches the chat's theme again (fresh links).</summary>
+    public void RefreshThemeAssets(string threadId)
+    {
+        _core.Log($"Windows: a theme background in {threadId} couldn't be downloaded, refreshing the theme");
+        _core.Post("threads.refreshThemeAssets", new { threadID = threadId });
     }
 
     /// <summary>What the open chat shows while it has no messages; "" when it has some.</summary>

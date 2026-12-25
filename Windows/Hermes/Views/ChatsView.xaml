@@ -84,10 +84,10 @@
                 <ItemsControl ItemsSource="{x:Bind Attachments}" ItemTemplate="{StaticResource AttachmentTemplate}"
                               ItemsPanel="{StaticResource AttachmentsPanel}" HorizontalAlignment="Right"
                               Visibility="{x:Bind AttachmentsVisibility, Mode=OneWay}" />
-                <Border Background="{ThemeResource OutgoingBubbleBrush}" CornerRadius="18" Padding="12,7" HorizontalAlignment="Right"
+                <!-- The chat theme's colors (ChatTheme.cs; a gradient spans the visible chat). -->
+                <Border local:ThemeBubble.Side="Outgoing" CornerRadius="18" Padding="12,7" HorizontalAlignment="Right"
                         MaxWidth="520" ToolTipService.ToolTip="{x:Bind Time}" Visibility="{x:Bind TextVisibility, Mode=OneWay}">
-                    <TextBlock local:RichText.Spans="{x:Bind TextSpans, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" ContextFlyout="{x:Null}"
-                               Foreground="{ThemeResource OutgoingTextBrush}" />
+                    <TextBlock local:RichText.Spans="{x:Bind TextSpans, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" ContextFlyout="{x:Null}" />
                 </Border>
                 <TextBlock Text="{x:Bind Reactions, Mode=OneWay}" Visibility="{x:Bind ReactionsVisibility, Mode=OneWay}" HorizontalAlignment="Right"
                            ToolTipService.ToolTip="{x:Bind ReactionsDetail, Mode=OneWay}" />
@@ -110,10 +110,9 @@
                 <ItemsControl ItemsSource="{x:Bind Attachments}" ItemTemplate="{StaticResource AttachmentTemplate}"
                               ItemsPanel="{StaticResource AttachmentsPanel}" HorizontalAlignment="Left"
                               Visibility="{x:Bind AttachmentsVisibility, Mode=OneWay}" />
-                <Border Background="{ThemeResource IncomingBubbleBrush}" CornerRadius="18" Padding="12,7" HorizontalAlignment="Left"
+                <Border local:ThemeBubble.Side="Incoming" CornerRadius="18" Padding="12,7" HorizontalAlignment="Left"
                         MaxWidth="520" ToolTipService.ToolTip="{x:Bind Time}" Visibility="{x:Bind TextVisibility, Mode=OneWay}">
-                    <TextBlock local:RichText.Spans="{x:Bind TextSpans, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" ContextFlyout="{x:Null}"
-                               Foreground="{ThemeResource IncomingTextBrush}" />
+                    <TextBlock local:RichText.Spans="{x:Bind TextSpans, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" ContextFlyout="{x:Null}" />
                 </Border>
                 <TextBlock Text="{x:Bind Reactions, Mode=OneWay}" Visibility="{x:Bind ReactionsVisibility, Mode=OneWay}" Margin="12,0,0,0"
                            ToolTipService.ToolTip="{x:Bind ReactionsDetail, Mode=OneWay}" />
@@ -183,13 +182,13 @@
                     <HyperlinkButton Content="Add Choice" Visibility="{x:Bind Poll.AddChoiceVisibility, Mode=OneWay}"
                                      HorizontalAlignment="{x:Bind PollAlignment}" Padding="12,2" FontSize="12" FontWeight="SemiBold"
                                      Foreground="{ThemeResource PollAccentBrush}" Click="PollAddChoice_Click" />
-                    <Border Background="{ThemeResource OutgoingBubbleBrush}" CornerRadius="18" Padding="12,7" MaxWidth="520"
+                    <Border local:ThemeBubble.Side="Outgoing" CornerRadius="18" Padding="12,7" MaxWidth="520"
                             HorizontalAlignment="Right" Visibility="{x:Bind MineVisibility}">
-                        <TextBlock Text="{x:Bind Poll.Question, Mode=OneWay}" TextWrapping="Wrap" Foreground="{ThemeResource OutgoingTextBrush}" />
+                        <TextBlock Text="{x:Bind Poll.Question, Mode=OneWay}" TextWrapping="Wrap" />
                     </Border>
-                    <Border Background="{ThemeResource IncomingBubbleBrush}" CornerRadius="18" Padding="12,7" MaxWidth="520"
+                    <Border local:ThemeBubble.Side="Incoming" CornerRadius="18" Padding="12,7" MaxWidth="520"
                             HorizontalAlignment="Left" Visibility="{x:Bind TheirsVisibility}">
-                        <TextBlock Text="{x:Bind Poll.Question, Mode=OneWay}" TextWrapping="Wrap" Foreground="{ThemeResource IncomingTextBrush}" />
+                        <TextBlock Text="{x:Bind Poll.Question, Mode=OneWay}" TextWrapping="Wrap" />
                     </Border>
                 </StackPanel>
             </StackPanel>
@@ -417,6 +416,17 @@
             <TextBlock Grid.Row="2" Text="Choose a chat" HorizontalAlignment="Center" VerticalAlignment="Center"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                        Visibility="{x:Bind local:ChatsView.VisibleIfNull(Store.OpenChat), Mode=OneWay}" />
+
+            <!-- The chat theme's background (ChatBackgroundView on macOS): its colors at once, then its
+                 picture covering the chat, fixed while the messages scroll over it. -->
+            <Grid x:Name="ChatBackdrop" Grid.Row="2" IsHitTestVisible="False" Visibility="Collapsed">
+                <Rectangle x:Name="BackdropColors" />
+                <Image x:Name="BackdropImage" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Image.OpacityTransition>
+                        <ScalarTransition Duration="0:0:0.25" />
+                    </Image.OpacityTransition>
+                </Image>
+            </Grid>
 
             <!-- Find in Chat's matches, in place of the chat (which keeps its place). -->
             <ListView x:Name="SearchList" Grid.Row="2" SelectionMode="None" IsItemClickEnabled="False" Padding="0,8"

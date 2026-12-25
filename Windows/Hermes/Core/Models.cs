@@ -44,6 +44,36 @@ public sealed class Conversation
     [JsonPropertyName("participants")] public List<Participant> Participants { get; set; } = [];
     /// <summary>Pinned messages' IDs, newest pin first.</summary>
     [JsonPropertyName("pinnedMessageIDs")] public List<string>? PinnedMessageIds { get; set; }
+    /// <summary>
+    /// The chat's Messenger theme for your bubbles: one "#rrggbb", or several for a gradient
+    /// (top to bottom of the visible chat). Null for the default theme.
+    /// </summary>
+    [JsonPropertyName("bubbleColors")] public List<string>? BubbleColors { get; set; }
+    /// <summary>The same, the dark variant's (when the theme has different ones).</summary>
+    [JsonPropertyName("bubbleColorsDark")] public List<string>? BubbleColorsDark { get; set; }
+    /// <summary>The theme's background and incoming bubbles (null for themes without any).</summary>
+    [JsonPropertyName("theme")] public ChatThemeInfo? Theme { get; set; }
+}
+
+/// <summary>What a chat theme shows besides your bubbles, per appearance (apiTheme).</summary>
+public sealed class ChatThemeInfo
+{
+    [JsonPropertyName("light")] public ChatThemeVariant Light { get; set; } = new();
+    [JsonPropertyName("dark")] public ChatThemeVariant Dark { get; set; } = new();
+}
+
+/// <summary>
+/// A theme's background picture (a signed link that expires after a few days; the ID stays,
+/// so the file is kept by it), the colors around it, and the incoming bubbles' colors
+/// ("#rrggbb", top to bottom) (apiThemeVariant).
+/// </summary>
+public sealed class ChatThemeVariant
+{
+    [JsonPropertyName("backgroundID")] public string? BackgroundId { get; set; }
+    [JsonPropertyName("backgroundURL")] public string? BackgroundUrl { get; set; }
+    [JsonPropertyName("backgroundColors")] public List<string>? BackgroundColors { get; set; }
+    [JsonPropertyName("incomingColors")] public List<string>? IncomingColors { get; set; }
+    [JsonPropertyName("incomingTextColor")] public string? IncomingTextColor { get; set; }
 }
 
 public static class AttachmentKind

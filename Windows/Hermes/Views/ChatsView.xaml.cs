@@ -58,6 +58,73 @@ public sealed partial class ChatsView : UserControl
                 scroller.ViewChanged += ListScrolled;
             }
         };
+        // The open chat's theme follows the chat and the appearance.
+        Store.OpenChatUpdated += ApplyTheme;
+        ActualThemeChanged += (_, _) => ApplyTheme();
+        ApplyTheme();
+    }
+
+    // MARK: - Chat theme (ChatTheme.cs)
+
+    private string? _backdropId;
+    private bool _backdropShown;
+    private bool _backdropLoading;
+    private string? _backdropFailedUrl;
+
+    private void ApplyTheme()
+    {
+        ChatTheme.Set(Store.OpenChat?.Conversation, ActualTheme == ElementTheme.Dark);
+        var variant = Store.OpenChat is null ? null : ChatTheme.Background;
+        ChatBackdrop.Visibility = variant is null ? Visibility.Collapsed : Visibility.Visible;
+        var colors = ChatTheme.Parse(variant?.BackgroundColors);
+        BackdropColors.Fill = colors.Count switch
+        {
+            0 => null,
+            1 => new SolidColorBrush(colors[0]),
+            // Top to bottom.
+            _ => new LinearGradientBrush { GradientStops = ChatTheme.Stops(colors), StartPoint = new(0.5, 0), EndPoint = new(0.5, 1) },
+        };
+        _ = ShowBackdropPicture(variant);
+    }
+
+    /// <summary>The theme's picture, once it's on disk; the same one doesn't blink when the chat updates.</summary>
+    private async Task ShowBackdropPicture(Core.ChatThemeVariant? variant)
+    {
+        var id = variant?.BackgroundId;
+        var url = variant?.BackgroundUrl;
+        // Shown (or loading) already; or it failed with this link (a fresh one is tried).
+        if (id == _backdropId && (_backdropShown || _backdropLoading || url == _backdropFailedUrl))
+        {
+            return;
+        }
+        if (id != _backdropId)
+        {
+            _backdropId = id;
+            _backdropShown = false;
+            _backdropLoading = false;
+            _backdropFailedUrl = null;
+            BackdropImage.Opacity = 0;
+            BackdropImage.Source = null;
+        }
+        if (string.IsNullOrEmpty(id))
+        {
+            return;
+        }
+        _backdropLoading = true;
+        var image = await ThemeBackgrounds.Image(id, url, ChatTheme.ThreadId, Store.RefreshThemeAssets);
+        if (_backdropId != id)
+        {
+            return;
+        }
+        _backdropLoading = false;
+        if (image is null)
+        {
+            _backdropFailedUrl = url;
+            return;
+        }
+        _backdropShown = true;
+        BackdropImage.Source = image;
+        BackdropImage.Opacity = 1;
     }
 
     public ChatStore Store { get; }
