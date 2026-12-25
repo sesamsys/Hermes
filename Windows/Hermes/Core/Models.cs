@@ -278,6 +278,14 @@ public sealed class ReactionEvent
     [JsonPropertyName("messageText")] public string? MessageText { get; set; }
 }
 
+/// <summary>Someone else read the chat up to <see cref="Timestamp"/> (apiReadReceiptEvent).</summary>
+public sealed class ReadReceiptEvent
+{
+    [JsonPropertyName("threadID")] public string ThreadId { get; set; } = "";
+    [JsonPropertyName("readerID")] public string ReaderId { get; set; } = "";
+    [JsonPropertyName("timestamp")] public long Timestamp { get; set; }
+}
+
 public sealed class TypingEvent
 {
     [JsonPropertyName("threadID")] public string ThreadId { get; set; } = "";

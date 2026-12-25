@@ -73,6 +73,29 @@
             <StackPanel Spacing="4" />
         </ItemsPanelTemplate>
 
+        <!-- Under the last message someone has seen: their small pictures at the right, like
+             Messenger's read heads (ReadersCellView on macOS); "Seen by …" on hover. -->
+        <DataTemplate x:Key="ReadersTemplate" x:DataType="vm:MessageItem">
+            <StackPanel Orientation="Horizontal" Spacing="2" Padding="0,2" Background="Transparent"
+                        ToolTipService.ToolTip="{x:Bind ReadersDetail, Mode=OneWay}"
+                        AutomationProperties.Name="{x:Bind ReadersDetail, Mode=OneWay}">
+                <ItemsControl ItemsSource="{x:Bind Readers, Mode=OneWay}" IsTabStop="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="2" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PersonItem">
+                            <PersonPicture Width="14" Height="14" DisplayName="{x:Bind Name}" ProfilePicture="{x:Bind Avatar}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{x:Bind ReadersMore, Mode=OneWay}" FontSize="10" VerticalAlignment="Center"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+        </DataTemplate>
+
         <DataTemplate x:Key="OutgoingTemplate" x:DataType="vm:MessageItem">
             <StackPanel HorizontalAlignment="Right" Margin="96,2,16,2" Spacing="2" Background="Transparent"
                         ContextRequested="Message_ContextRequested" DoubleTapped="Message_DoubleTapped">
@@ -94,10 +117,20 @@
                 <TextBlock Text="{x:Bind Status, Mode=OneWay}" Visibility="{x:Bind StatusVisibility, Mode=OneWay}" HorizontalAlignment="Right"
                            ToolTipService.ToolTip="{x:Bind EarlierVersions, Mode=OneWay}"
                            Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock Text="Sent" Visibility="{x:Bind SentVisibility, Mode=OneWay}" HorizontalAlignment="Right" Margin="0,0,4,0"
+                           Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <ContentControl ContentTemplate="{StaticResource ReadersTemplate}" Content="{x:Bind}" HorizontalAlignment="Right"
+                                IsTabStop="False" Visibility="{x:Bind ReadersVisibility, Mode=OneWay}" />
             </StackPanel>
         </DataTemplate>
 
         <DataTemplate x:Key="IncomingTemplate" x:DataType="vm:MessageItem">
+            <!-- A second row for read pictures, which are at the chat's right edge. -->
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
             <StackPanel HorizontalAlignment="Left" Margin="16,2,96,2" Spacing="2" Background="Transparent"
                         ContextRequested="Message_ContextRequested" DoubleTapped="Message_DoubleTapped">
                 <TextBlock Text="{x:Bind SenderName}" Visibility="{x:Bind SenderVisibility}" Margin="12,4,0,0"
@@ -120,6 +153,10 @@
                            ToolTipService.ToolTip="{x:Bind EarlierVersions, Mode=OneWay}"
                            Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
+                <ContentControl Grid.Row="1" ContentTemplate="{StaticResource ReadersTemplate}" Content="{x:Bind}"
+                                HorizontalAlignment="Right" Margin="0,0,16,2" IsTabStop="False"
+                                Visibility="{x:Bind ReadersVisibility, Mode=OneWay}" />
+            </Grid>
         </DataTemplate>
 
         <!-- A poll's option (PollOptionBubble on macOS): filled where you voted, faint with a ring

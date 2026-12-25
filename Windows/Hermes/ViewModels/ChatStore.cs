@@ -256,6 +256,7 @@ public sealed class ChatStore : Observable
                         Editing = null;
                     }
                     Messages.Remove(item);
+                    UpdateReaders();
                 }
                 break;
             case "pendingResolved":
@@ -268,6 +269,12 @@ public sealed class ChatStore : Observable
                 if (HermesCore.Decode<TypingEvent>(data) is { } typing)
                 {
                     SetTyping(typing);
+                }
+                break;
+            case "readReceipt":
+                if (HermesCore.Decode<ReadReceiptEvent>(data) is { } receipt)
+                {
+                    SetReadWatermark(receipt);
                 }
                 break;
             case "signin":
@@ -321,6 +328,7 @@ public sealed class ChatStore : Observable
             item.Update(conversation, Account?.Id);
             if (item == _open)
             {
+                UpdateReaders(); // Its members' read marks came with it.
                 OpenChatUpdated?.Invoke(); // Its theme, for one.
                 Changed(nameof(OpenChatHasPins)); // Pinned or unpinned here or elsewhere.
                 Changed(nameof(OpenChatIsGroup));
@@ -1707,6 +1715,7 @@ public sealed class ChatStore : Observable
         if (Messages.FirstOrDefault(m => m.Id == message.Id) is { } existing)
         {
             existing.Update(message);
+            UpdateReaders(); // Its status may have changed (sent, failed).
             if (tracked)
             {
                 _core.Log($"Windows: own message {message.Id} updated (pending {message.PendingId}, {message.Status})");
@@ -1758,6 +1767,7 @@ public sealed class ChatStore : Observable
                 Messages.Move(from, to);
             }
             EmptyText = "";
+            UpdateReaders();
             return;
         }
         var index = Messages.Count;
@@ -1772,6 +1782,7 @@ public sealed class ChatStore : Observable
             ShowLatestPollChange(pollId);
         }
         EmptyText = "";
+        UpdateReaders();
     }
 
     /// <summary>Of a poll's changes ("… voted for …"), only the latest shows, like on Messenger's web app.</summary>
@@ -1809,6 +1820,85 @@ public sealed class ChatStore : Observable
             // without the echo's ID; it takes over this row then (Insert).
             echo.MarkSent();
             _confirmedEchoes[accepted] = echo;
+        }
+        UpdateReaders();
+    }
+
+    // MARK: - Read pictures (readPositions on macOS)
+
+    private void SetReadWatermark(ReadReceiptEvent receipt)
+    {
+        var item = _conversations.GetValueOrDefault(receipt.ThreadId) ?? _requests.GetValueOrDefault(receipt.ThreadId);
+        if (item?.Conversation.Participants.FirstOrDefault(p => p.Id == receipt.ReaderId) is not { } reader)
+        {
+            return;
+        }
+        reader.ReadWatermark = receipt.Timestamp;
+        if (item == _open)
+        {
+            UpdateReaders();
+        }
+    }
+
+    /// <summary>
+    /// Puts each other person's picture under the last loaded message they've seen (by their
+    /// read watermark). Not one they sent themselves: that says nothing (and someone who wrote
+    /// last has read everything before). Your last message says "Sent" until someone has seen it.
+    /// </summary>
+    private void UpdateReaders()
+    {
+        if (_open is not { } chat)
+        {
+            return;
+        }
+        var candidates = Messages.Where(m => !m.IsSystem && m.Message.Status is not ("pending" or "failed") &&
+                                             !m.Id.StartsWith("pending:", StringComparison.Ordinal)).ToList();
+        var positions = new Dictionary<MessageItem, List<Participant>>();
+        foreach (var person in chat.Conversation.Participants)
+        {
+            if (person.Id == Account?.Id)
+            {
+                continue;
+            }
+            // Sending a message means having read everything up to it, even when the read
+            // watermark (stale, or not synced yet) is older.
+            var ownLast = candidates.LastOrDefault(m => m.Message.SenderId == person.Id)?.Timestamp ?? 0;
+            var watermark = Math.Max(person.ReadWatermark, ownLast);
+            if (watermark <= 0)
+            {
+                continue;
+            }
+            // The last message at or before the watermark (the messages are in time order).
+            int low = 0, high = candidates.Count;
+            while (low < high)
+            {
+                var mid = (low + high) / 2;
+                if (candidates[mid].Timestamp <= watermark)
+                {
+                    low = mid + 1;
+                }
+                else
+                {
+                    high = mid;
+                }
+            }
+            if (low == 0 || candidates[low - 1].Message.SenderId == person.Id)
+            {
+                continue;
+            }
+            if (!positions.TryGetValue(candidates[low - 1], out var readers))
+            {
+                positions[candidates[low - 1]] = readers = [];
+            }
+            readers.Add(person);
+        }
+        var last = Messages.LastOrDefault(m => !m.IsSystem);
+        var lastIsSent = last is { IsFromMe: true } && last == Messages.LastOrDefault() &&
+                         last.Message.Status is not ("pending" or "failed") && !last.Id.StartsWith("pending:", StringComparison.Ordinal);
+        foreach (var message in Messages)
+        {
+            var readers = positions.GetValueOrDefault(message) ?? [];
+            message.SetReaders(readers, showSent: lastIsSent && message == last && readers.Count == 0);
         }
     }
 

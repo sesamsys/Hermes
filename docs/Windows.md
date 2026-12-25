@@ -157,6 +157,12 @@ What it does:
   empty, Enter (or Chat) goes ahead: one person opens the 1:1 chat (`threads.open`, created
   if needed), several start a group (`threads.createGroup`; new groups aren't end-to-end
   encrypted). Add Members uses the same picker (`PickPeople` in `ChatsView.xaml.cs`).
+- **Read pictures** (`ReadersCellView` and `readPositions` on macOS): each other person's
+  small picture under the last loaded message they've seen, at the chat's right, up to 8 and
+  "+N"; hover for "Seen by" with each name and when (their read watermark). Their own
+  messages don't count, and sending one means having read everything before it. Your last
+  message says "Sent" until someone has seen it. Read marks come with the chat's members and
+  as `readReceipt` events (`ChatStore.UpdateReaders`).
 - **Chat themes** (`Views/ChatTheme.cs`; `BubbleColors` in `Bubble.swift` and
   `ChatBackgroundView.swift` on macOS), shown, not changed (as on the Mac): your bubbles in
   the theme's color, or its gradient across the visible chat (each bubble shows its part, so
@@ -239,7 +245,7 @@ GIF files animate in the chat (WinUI's `BitmapImage` plays them).
 
 Not in it yet: playing GIFs that Messenger sends as MP4 videos in the chat itself (a play
 button; they play in the viewer), voice message playback in the chat, link previews'
-pictures, recent reactions in the menu, the poll animations, the chat's quick reaction button (in the theme's color on macOS), read pictures, calls, chats in
+pictures, recent reactions in the menu, the poll animations, the chat's quick reaction button (in the theme's color on macOS), read pictures flying to their new message, calls, chats in
 their own windows, multiple accounts, logging out.
 
 ### Testing it
@@ -360,7 +366,7 @@ URL to open by hand). Firefox isn't supported yet (it registers hosts under
 
 | Part | Work |
 |---|---|
-| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Still to port from the Mac: read pictures, link previews' pictures, voice message playback in the chat, chats in their own windows, calls (opening the chat in the browser), multiple accounts, logging out. |
+| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Still to port from the Mac: link previews' pictures, voice message playback in the chat, chats in their own windows, calls (opening the chat in the browser), multiple accounts, logging out. |
 | Live updates in regular chats (delayed) | Meta turned on "open write" (gkx 9575) for most accounts on 2026-12-22. New messages in some unencrypted chats then come only as a database 1 transaction that bumps the sequence ID (`LSUpsertSequenceId`, with `LSDisableSyncForSyncGroup` for group 10), and the message itself arrived only at the next reconnect. This isn't Windows-specific: `main` has the same mautrix-meta. mautrix-meta from 2026-12-23 resnapshots the mailbox after such a bump (upstream #764, #814, #847), and LibHermes now uses it. `Configs successfully setup!` logs `messenger_open_write`. Such messages now arrive 3 to 33 s late: messagix waits 3 s after the bump and resnapshots at most every 30 s. Tested on 2026-12-25: a message sent at 08:27:03 arrived at 08:27:35. The web client reads these chats live from database 237 ("open ignition"); upstream #859 (still open) adds that. |
 | Key storage | `device.json`, `e2ee.db` and the session rely on the profile folder's ACL. Consider an explicit owner-only ACL or DPAPI. |
 | Updates and installer | Sparkle → MSIX / Velopack / WinGet; the installer would also register the sign-in host. |

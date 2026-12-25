@@ -79,6 +79,43 @@ public sealed class MessageItem : Observable
     public string Reply { get => _reply; private set { if (Set(ref _reply, value)) Changed(nameof(ReplyVisibility)); } }
     public Visibility ReplyVisibility => Reply.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
+    // MARK: Read pictures (ReadersCellView on macOS)
+
+    /// <summary>How many readers' pictures show; more are "+N".</summary>
+    private const int MaxReadersShown = 8;
+    private IReadOnlyList<string> _readerIds = [];
+
+    /// <summary>The pictures of those whose last seen message this is (ChatStore sets them).</summary>
+    public IReadOnlyList<PersonItem> Readers { get => _readers; private set => Set(ref _readers, value); }
+    private IReadOnlyList<PersonItem> _readers = [];
+    public string ReadersMore { get => _readersMore; private set => Set(ref _readersMore, value); }
+    private string _readersMore = "";
+    /// <summary>"Seen by" and each name with when they read it, on hover.</summary>
+    public string ReadersDetail { get => _readersDetail; private set => Set(ref _readersDetail, value); }
+    private string _readersDetail = "";
+    public Visibility ReadersVisibility { get => _readersVisibility; private set => Set(ref _readersVisibility, value); }
+    private Visibility _readersVisibility = Visibility.Collapsed;
+    /// <summary>"Sent" under your last message until someone has seen it.</summary>
+    public Visibility SentVisibility { get => _sentVisibility; private set => Set(ref _sentVisibility, value); }
+    private Visibility _sentVisibility = Visibility.Collapsed;
+
+    public void SetReaders(IReadOnlyList<Participant> readers, bool showSent)
+    {
+        SentVisibility = showSent ? Visibility.Visible : Visibility.Collapsed;
+        var ids = readers.Select(r => r.Id).ToList();
+        var detail = readers.Count == 0 ? "" : "Seen by\n" + string.Join("\n", readers.Where(r => r.Name.Length > 0)
+            .Select(r => r.ReadWatermark > 0 ? $"{r.Name}, {Formatting.SeenTime(r.ReadWatermark)}" : r.Name));
+        ReadersDetail = detail;
+        if (ids.SequenceEqual(_readerIds))
+        {
+            return;
+        }
+        _readerIds = ids;
+        Readers = readers.Take(MaxReadersShown).Select(r => new PersonItem(r)).ToList();
+        ReadersMore = readers.Count > MaxReadersShown ? $"+{readers.Count - MaxReadersShown}" : "";
+        ReadersVisibility = readers.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     /// <summary>The poll under "… created a poll" (only that message has its options).</summary>
     public PollItem? Poll { get => _poll; private set { if (Set(ref _poll, value)) Changed(nameof(PollVisibility)); } }
     private PollItem? _poll;

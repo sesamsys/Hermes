@@ -42,6 +42,16 @@ public static class Formatting
             : time.ToString("g", CultureInfo.CurrentCulture);
     }
 
+    /// <summary>When someone read a chat: "Today at 14:05", "Yesterday at 9:10", else the date and time.</summary>
+    public static string SeenTime(long milliseconds)
+    {
+        var time = LocalTime(milliseconds);
+        var clock = time.ToString("t", CultureInfo.CurrentCulture);
+        return time.Date == DateTime.Today ? "Today at " + clock
+            : time.Date == DateTime.Today.AddDays(-1) ? "Yesterday at " + clock
+            : time.ToString("g", CultureInfo.CurrentCulture);
+    }
+
     public static string AttachmentLabel(Attachment attachment) => attachment.Kind switch
     {
         "image" => "Photo",
