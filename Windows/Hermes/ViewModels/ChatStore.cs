@@ -827,44 +827,150 @@ public sealed class ChatStore : Observable
         HasMoreMessages = _open is { } item && (_storedMore || HasEarlierHistory(item));
     }
 
-    public async Task LoadOlder()
+    /// <summary>
+    /// Shows older messages: for an encrypted chat, the backup's next page first (as on macOS:
+    /// before the chat's unencrypted past on Messenger), then stored ones. Returns whether any
+    /// came; one from Messenger's server may still arrive later, as an event.
+    /// </summary>
+    /// <summary>An older page is loading (the Load Earlier Messages button shows a spinner).</summary>
+    public bool IsLoadingOlder
+    {
+        get => _isLoadingOlder;
+        private set
+        {
+            if (Set(ref _isLoadingOlder, value))
+            {
+                Changed(nameof(CanLoadOlder));
+                Changed(nameof(LoadOlderText));
+            }
+        }
+    }
+    private bool _isLoadingOlder;
+    public bool CanLoadOlder => !IsLoadingOlder;
+    public string LoadOlderText => IsLoadingOlder ? "Loading…" : "Load Earlier Messages";
+
+    public async Task<bool> LoadOlder()
     {
         var item = _open;
         if (item is null || _loadingOlder || !HasMoreMessages || Messages.Count == 0)
         {
-            return;
+            return false;
         }
         _loadingOlder = true;
+        IsLoadingOlder = true;
+        var shown = Messages.Count;
         try
         {
-            if (!_storedMore)
+            // The backup's messages arrive as historyMessage events before its answer.
+            if (HasEarlierHistory(item))
             {
-                // Everything stored is shown: continue in the encrypted backup.
                 await FetchHistory(item, older: true);
-                return;
+                if (_open != item || Messages.Count > shown)
+                {
+                    return _open == item;
+                }
             }
-            var page = await _core.Call<MessagesPage>("messages.list",
-                new { threadID = item.Id, before = Messages[0].Timestamp, limit = PageSize });
-            if (_open != item || page is null)
+            if (_storedMore && Messages.Count > 0)
             {
-                return;
+                // Stored ones only (noServer: nothing fetched in the background, which would
+                // arrive later as events, a random amount at a time).
+                var page = await StoredBefore(item);
+                if (page is null)
+                {
+                    return false;
+                }
+                // None stored before these: one page from Messenger, waited for (while the
+                // backup has more, its unencrypted past waits), then shown.
+                if (page.Messages.Count == 0 && page.HasMore && !HasEarlierHistory(item))
+                {
+                    var fetched = await _core.Call<FetchOlderResult>("messages.fetchOlder", new { threadID = item.Id });
+                    if (_open != item)
+                    {
+                        return false;
+                    }
+                    page = await StoredBefore(item);
+                    if (page is null)
+                    {
+                        return false;
+                    }
+                    if (fetched is { Fetched: 0, HasMore: false } && page.Messages.Count == 0)
+                    {
+                        page.HasMore = false;
+                    }
+                }
+                foreach (var message in page.Messages)
+                {
+                    Insert(message);
+                }
+                _storedMore = page.HasMore;
+                UpdateHasMore();
             }
-            foreach (var message in page.Messages)
-            {
-                Insert(message);
-            }
-            _storedMore = page.HasMore;
-            UpdateHasMore();
+            return Messages.Count > shown;
         }
         catch (CoreException e)
         {
             _core.Log($"Windows: loading earlier messages in {item.Id} failed: {e.Message}");
             Error = "Couldn't load earlier messages: " + e.Message;
+            return false;
         }
         finally
         {
             _loadingOlder = false;
+            IsLoadingOlder = false;
+            if (_open == item)
+            {
+                _core.Log($"Windows: older messages in {item.Id}: {Messages.Count - shown} more shown, more: {HasMoreMessages}");
+            }
         }
+    }
+
+    /// <summary>The stored page before the oldest message shown (null if the chat changed meanwhile).</summary>
+    private async Task<MessagesPage?> StoredBefore(ConversationItem item)
+    {
+        if (Messages.Count == 0)
+        {
+            return null;
+        }
+        var page = await _core.Call<MessagesPage>("messages.list",
+            new { threadID = item.Id, before = Messages[0].Timestamp, limit = PageSize, noServer = true });
+        return _open == item ? page : null;
+    }
+
+    /// <summary>
+    /// Conversation › Refresh (macOS): the chat's stored messages are thrown away and loaded
+    /// again from Messenger, an encrypted chat's from its backup first.
+    /// </summary>
+    public async Task Refresh()
+    {
+        if (_open is not { } item)
+        {
+            return;
+        }
+        try
+        {
+            await _core.Call("threads.resync", new { threadID = item.Id });
+        }
+        catch (CoreException e)
+        {
+            _core.Log($"Windows: refreshing {item.Id} failed: {e.Message}");
+            Error = "Couldn't refresh the chat: " + e.Message;
+            return;
+        }
+        if (_open != item)
+        {
+            return;
+        }
+        _core.Log($"Windows: refreshing {item.Id}");
+        Messages.Clear();
+        _confirmedEchoes.Clear();
+        _storedMore = false;
+        _historyMore.Remove(item.Id);
+        _fetchedExtras.Remove(item.Id);
+        UpdateHasMore();
+        UpdateEmptyText();
+        // Then the newest page (Open does the rest: the backup's newest page, polls, the theme).
+        _open = null;
+        await Open(item);
     }
 
     // MARK: - Encrypted history

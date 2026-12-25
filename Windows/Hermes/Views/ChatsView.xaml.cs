@@ -42,12 +42,14 @@ public sealed partial class ChatsView : UserControl
             ChatSearch.Text = "";
             Show(chat);
         };
-        MessageList.Loaded += (_, _) =>
+        // The list is collapsed until a chat opens, and has no ScrollViewer before that: it's
+        // looked for again whenever it's needed (EnsureMessageScroller), not only now.
+        MessageList.Loaded += (_, _) => EnsureMessageScroller();
+        MessageList.LayoutUpdated += (_, _) =>
         {
-            if (_messageScroller is null && FindScroller(MessageList) is { } scroller)
+            if (_messageScroller is null && MessageList.Visibility == Visibility.Visible)
             {
-                _messageScroller = scroller;
-                scroller.ViewChanged += MessageScrolled;
+                EnsureMessageScroller();
             }
         };
         ConversationList.Loaded += (_, _) =>
@@ -194,24 +196,6 @@ public sealed partial class ChatsView : UserControl
             StartFind(findText);
         }
         ScrollToEnd();
-        // Rows get their real heights as they're shown, which can move the end: go there again
-        // once that has settled, and only then let scrolling to the top load older messages.
-        var settle = DispatcherQueue.CreateTimer();
-        settle.Interval = TimeSpan.FromMilliseconds(600);
-        settle.IsRepeating = false;
-        settle.Tick += (timer, _) =>
-        {
-            timer.Stop();
-            if (opening == _openCount)
-            {
-                if (_followEnd)
-                {
-                    ScrollToEnd();
-                }
-                _settled = true;
-            }
-        };
-        settle.Start();
         if (Store.OpenChat is { } chat)
         {
             // What's on screen, to compare with what the store loaded.
@@ -219,6 +203,19 @@ public sealed partial class ChatsView : UserControl
                           $"visible: {MessageList.Visibility}, height: {MessageList.ActualHeight:0}");
         }
         Compose.Focus(FocusState.Programmatic);
+        // Rows get their real heights as they're shown, which can move the end: go there again
+        // once that has settled, and only then let scrolling to the top load older messages.
+        // (A delay, not a DispatcherQueueTimer: one only this method referred to could be
+        // collected before it fired, and the chat then never settled.)
+        await Task.Delay(600);
+        if (opening == _openCount)
+        {
+            if (_followEnd)
+            {
+                ScrollToEnd();
+            }
+            _settled = true;
+        }
     }
 
     // MARK: - Scrolling
@@ -239,8 +236,20 @@ public sealed partial class ChatsView : UserControl
         }
     }
 
+    /// <summary>The chat's ScrollViewer, once the list has one (its scrolling then loads older messages).</summary>
+    private ScrollViewer? EnsureMessageScroller()
+    {
+        if (_messageScroller is null && FindScroller(MessageList) is { } scroller)
+        {
+            _messageScroller = scroller;
+            scroller.ViewChanged += MessageScrolled;
+            Store.LogView("Windows: watching the chat's scrolling");
+        }
+        return _messageScroller;
+    }
+
     private bool IsNearBottom() =>
-        _messageScroller is null || _messageScroller.ScrollableHeight - _messageScroller.VerticalOffset < 120;
+        EnsureMessageScroller() is not { } scroller || scroller.ScrollableHeight - scroller.VerticalOffset < 120;
 
     /// <summary>
     /// At the end, the list keeps the newest message in view as rows change size and messages
@@ -265,23 +274,71 @@ public sealed partial class ChatsView : UserControl
         }
         MessageList.ScrollIntoView(Store.Messages[^1]);
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
-            () => _messageScroller?.ChangeView(null, _messageScroller.ScrollableHeight, null, true));
+            () => EnsureMessageScroller()?.ChangeView(null, _messageScroller!.ScrollableHeight, null, true));
     }
 
-    private async void MessageScrolled(object? sender, ScrollViewerViewChangedEventArgs e)
+    /// <summary>Scrolling only decides whether the list follows the newest message.</summary>
+    private void MessageScrolled(object? sender, ScrollViewerViewChangedEventArgs e)
     {
-        if (_messageScroller is not { } scroller || !_settled)
-        {
-            return;
-        }
-        if (!e.IsIntermediate)
+        // Not while an older page loads: a short chat is at its bottom and top at once, and
+        // following the end then would jump to the newest message as the page is added.
+        if (_messageScroller is not null && _settled && !e.IsIntermediate && !Store.IsLoadingOlder)
         {
             SetFollowEnd(IsNearBottom());
         }
-        if (scroller.VerticalOffset < 200 && Store.HasMoreMessages)
+    }
+
+    /// <summary>
+    /// Load Earlier Messages, at the top of the chat: one page. The list stays at the top, so the
+    /// page shows from its oldest message, with the button above it for the next one; nothing is
+    /// moved for you (loading as you scroll, as on macOS, kept fighting the list's own scrolling).
+    /// </summary>
+    private async void LoadOlder_Click(object sender, RoutedEventArgs e)
+    {
+        SetFollowEnd(false);
+        await Store.LoadOlder();
+    }
+
+    // MARK: - Refresh (Ctrl+R, F5; Conversation › Refresh on macOS)
+
+    private void Refresh_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        Refresh_Click(sender, new RoutedEventArgs());
+    }
+
+    private bool _refreshing;
+
+    private async void Refresh_Click(object sender, RoutedEventArgs e)
+    {
+        if (Store.OpenChat is null || _refreshing)
         {
-            SetFollowEnd(false);
-            await Store.LoadOlder();
+            return;
+        }
+        _refreshing = true;
+        var opening = ++_openCount;
+        _settled = false;
+        SetFollowEnd(true);
+        try
+        {
+            await Store.Refresh();
+        }
+        finally
+        {
+            _refreshing = false;
+        }
+        if (opening != _openCount)
+        {
+            return;
+        }
+        ScrollToEnd();
+        // As when a chat opens: once the rows have their heights, at the end again, then
+        // scrolling to the top may load older messages.
+        await Task.Delay(600);
+        if (opening == _openCount)
+        {
+            ScrollToEnd();
+            _settled = true;
         }
     }
 
@@ -1623,15 +1680,9 @@ public sealed partial class ChatsView : UserControl
         if (MessageList.ContainerFromItem(item) is ListViewItem container)
         {
             container.Background = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"];
-            var fade = DispatcherQueue.CreateTimer();
-            fade.Interval = TimeSpan.FromSeconds(1.5);
-            fade.IsRepeating = false;
-            fade.Tick += (timer, _) =>
-            {
-                timer.Stop();
-                container.ClearValue(BackgroundProperty);
-            };
-            fade.Start();
+            // A delay, not a timer only this method holds (it could be collected before firing).
+            await Task.Delay(TimeSpan.FromSeconds(1.5));
+            container.ClearValue(BackgroundProperty);
         }
     }
 

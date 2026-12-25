@@ -323,6 +323,8 @@
         <KeyboardAccelerator Modifiers="Control" Key="N" Invoked="NewChat_Invoked" />
         <KeyboardAccelerator Modifiers="Control" Key="E" Invoked="Edit_Invoked" />
         <KeyboardAccelerator Modifiers="Control,Shift" Key="F" Invoked="FindInChat_Invoked" />
+        <KeyboardAccelerator Modifiers="Control" Key="R" Invoked="Refresh_Invoked" />
+        <KeyboardAccelerator Key="F5" Invoked="Refresh_Invoked" />
     </UserControl.KeyboardAccelerators>
 
     <Grid>
@@ -472,6 +474,12 @@
                     <TextBlock Text="{x:Bind Store.OpenChat.Name, Mode=OneWay, FallbackValue=''}" VerticalAlignment="Center"
                                Style="{StaticResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                        <!-- Conversation › Refresh on macOS: the chat loaded again from Messenger. -->
+                        <Button Click="Refresh_Click" Background="Transparent" BorderThickness="0"
+                                ToolTipService.ToolTip="Refresh (Ctrl+R)" AutomationProperties.Name="Refresh"
+                                Visibility="{x:Bind Store.HasOpenChat, Mode=OneWay}">
+                            <FontIcon Glyph="&#xE72C;" FontSize="16" />
+                        </Button>
                         <Button x:Name="MembersButton" Click="Members_Click" Background="Transparent" BorderThickness="0"
                                 ToolTipService.ToolTip="Members" AutomationProperties.Name="Members"
                                 Visibility="{x:Bind Store.OpenChatIsGroup, Mode=OneWay}">
@@ -542,6 +550,19 @@
                       ItemsSource="{x:Bind Store.Messages}" ItemTemplateSelector="{StaticResource MessageSelector}"
                       ItemContainerStyle="{StaticResource MessageContainerStyle}"
                       Visibility="{x:Bind local:ChatsView.VisibleIfChat(Store.OpenChat, Store.IsSearching), Mode=OneWay}">
+                <!-- At the top while there's more: a click loads one page (macOS loads as you
+                     scroll; here a button, which keeps the list from being moved for you). -->
+                <ListView.Header>
+                    <Button HorizontalAlignment="Center" Margin="0,8" Click="LoadOlder_Click"
+                            IsEnabled="{x:Bind Store.CanLoadOlder, Mode=OneWay}"
+                            Visibility="{x:Bind Store.HasMoreMessages, Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <ProgressRing Width="16" Height="16" IsActive="{x:Bind Store.IsLoadingOlder, Mode=OneWay}"
+                                          Visibility="{x:Bind Store.IsLoadingOlder, Mode=OneWay}" />
+                            <TextBlock Text="{x:Bind Store.LoadOlderText, Mode=OneWay}" />
+                        </StackPanel>
+                    </Button>
+                </ListView.Header>
                 <!-- Its scroll mode follows where you are (ChatsView.FollowEnd). -->
                 <ListView.ItemsPanel>
                     <ItemsPanelTemplate>

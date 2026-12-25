@@ -96,13 +96,27 @@ What it does:
 
 - **Chats:** the list (newest first, more loaded as you scroll down), bubbles (yours blue,
   theirs gray, system messages centered), sender names in groups, replies and reactions shown,
-  typing. A chat opens at its newest message and stays there as messages arrive; scrolling up
-  loads older ones without moving what you're reading.
+  typing. A chat opens at its newest message and stays there as messages arrive.
+  **Load Earlier Messages**, a button at the top while there's more, loads one page (a
+  spinner on it meanwhile): stored messages (`messages.list` with `noServer`, so nothing is
+  fetched in the background), and when none are stored before them, one page from Messenger,
+  waited for (`messages.fetchOlder`), then shown. The list stays at the top, so the page shows
+  from its oldest message with the button above it; scrolling down leads back to where you
+  were. This differs from macOS, which loads as you scroll up: tried here, it kept fighting
+  the list's own scrolling (WinUI's `KeepItemsInView` anchors nothing at the very top, so pages
+  pushed down unseen and loaded one after another, and correcting the offset by hand jumped
+  around), so the simpler button. Log: `older messages in …: N more shown`.
+  **Refresh** (the ↻ by the chat's name, Ctrl+R or F5; Conversation › Refresh on macOS)
+  throws the chat's stored messages away and loads them again (`threads.resync`).
 - **Sending text:** Enter sends, Shift+Enter is a new line. "Sending…" until the core confirms,
   "Not delivered" if it fails.
 - **Encrypted chats:** a bar above the chat list (and a button in an empty encrypted chat)
   asks for the Messenger PIN once. Opening an encrypted chat then loads its newest page from
-  the backup; scrolling up loads older pages. Previews in the list: the core fills an empty
+  the backup; Load Earlier Messages loads the backup's older pages (`history.older`) first, then stored
+  messages, with `noServer` while the backup has more, so the chat's unencrypted past on
+  Messenger comes last, as on macOS. (Before, `messages.list` kept answering "more" for
+  encrypted chats, meaning the server's past, without messages, and the backup's older pages
+  were never asked for.) Previews in the list: the core fills an empty
   one from the newest stored message, so only chats with nothing stored (after a fresh
   sign-in) have none. For those, the newest page of the 20 most recent is fetched in the
   background once per session, after connecting and unlocking (log: `encrypted chats without
@@ -110,8 +124,10 @@ What it does:
 - **Find in Chat** (Ctrl+Shift+F, or the magnifier by the chat's name; `searchChanged` on
   macOS): the matches (`messages.search`: stored messages, ignoring case and accents) show in
   place of the chat, in a list of their own, so the chat keeps its place. Then older history is
-  fetched page by page (`messages.fetchOlder`, at most 50 pages) and searched again after
-  each: "3 found · searching older…". Escape or × goes back to the chat at its newest message.
+  fetched page by page (`messages.fetchOlder`, at most 50 pages; an encrypted chat's from its
+  backup, then its unencrypted past on Messenger) and searched again after each: "3 found ·
+  searching older…". So it doesn't depend on how far back the chat was loaded, and what it
+  fetches is stored, so the search box finds it too. Escape or × goes back to the chat at its newest message.
   Right-click works on the matches.
 - **The list's filter** (the title above the list is a menu; `ConversationFilter` on macOS):
   All, Unread (the open chat stays while you read it), Messages (1:1), Groups, Marketplace,
@@ -150,7 +166,10 @@ What it does:
   macOS the box finds chats only, and Spotlight finds messages; Windows has no Spotlight, so
   the core got `messages.searchAll` (only the Windows app uses it). Clicking a message opens
   its chat with Find in Chat searching for the same text. Enter opens the first chat (or
-  message); Escape clears the box. Only stored messages are searched (what Hermes has loaded).
+  message); Escape clears the box. Only stored messages are searched: what Hermes has loaded,
+  by opening a chat, Load Earlier Messages, or Find in Chat going further back. Older history
+  still only on Messenger's server or in the encrypted backup isn't found here; Find in Chat
+  (below) fetches it for one chat.
 - **New Chat** (**Ctrl+N**, the pencil; `NewChatViewController` on macOS): stored contacts at
   once, then Messenger's people search. A click on someone, or Enter, adds them to a list
   under the box (× removes one; Enter on a typed name takes the first match). With the box
@@ -285,6 +304,12 @@ exception `0xc000027b`, in Event Viewer › Windows Logs › Application). Windo
 this way: code run while the list lays out rows (`DataContextChanged`) that calls
 `StorageFile`, which waits by pumping messages and re-enters layout. Start such work after the
 pass (`await Task.Yield()`, as `AttachmentItem.LoadPicture` does).
+
+A `DispatcherQueueTimer` that only a local variable refers to can be garbage-collected before it
+fires; then its work never happens, depending on when a collection runs. Keep it in a field (as
+`VoicePlayer` does) or use `await Task.Delay(...)`. That was why a chat sometimes never
+"settled" after opening, and scrolling to the top never loaded older messages (log:
+`at the top of …: settled False`).
 
 ```powershell
 # The app's lines and any warnings from the last 10 minutes.
