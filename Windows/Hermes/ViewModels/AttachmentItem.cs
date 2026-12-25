@@ -29,7 +29,7 @@ public sealed class AttachmentItem : Observable
         _media = media;
         IsPicture = attachment.Kind is AttachmentKind.Image or AttachmentKind.Gif or AttachmentKind.Sticker or AttachmentKind.Video;
         (DisplayWidth, DisplayHeight) = Size(attachment);
-        (Glyph, Title, Subtitle) = Pill(attachment);
+        (Glyph, Title, Subtitle) = Pill(message, attachment);
     }
 
     public ChatMessage Message { get; private set; }
@@ -231,7 +231,7 @@ public sealed class AttachmentItem : Observable
     }
 
     /// <summary>The pill's icon (Segoe Fluent Icons), title and second line.</summary>
-    private static (string, string, string) Pill(Attachment attachment)
+    private static (string, string, string) Pill(ChatMessage message, Attachment attachment)
     {
         switch (attachment.Kind)
         {
@@ -244,7 +244,7 @@ public sealed class AttachmentItem : Observable
                 var title = attachment.Title is { Length: > 0 } t ? t : attachment.Url ?? "Link";
                 return ("\uE71B", title, attachment.Source is { Length: > 0 } source ? source : host);
             case AttachmentKind.Call:
-                return Call(attachment);
+                return Call(message, attachment);
             case AttachmentKind.Poll:
                 return ("\uE9D2", attachment.Poll?.Question is { Length: > 0 } q ? q : attachment.Title ?? "Poll", "Poll");
             case AttachmentKind.Location:
@@ -256,8 +256,11 @@ public sealed class AttachmentItem : Observable
         }
     }
 
-    /// <summary>"Missed video call", "Audio call · 5 min" (CallCardView on macOS).</summary>
-    private static (string, string, string) Call(Attachment attachment)
+    /// <summary>
+    /// "Missed video call" (one you missed), "Audio call · No answer" (yours they didn't answer),
+    /// "Audio call · 5 min" (CallText on macOS).
+    /// </summary>
+    private static (string, string, string) Call(ChatMessage message, Attachment attachment)
     {
         var call = attachment.Call;
         var video = call?.IsVideo == true;
@@ -265,11 +268,21 @@ public sealed class AttachmentItem : Observable
         var kind = video ? "Video call" : "Audio call";
         return call?.Outcome switch
         {
-            "missed" => (glyph, video ? "Missed video call" : "Missed audio call", ""),
+            "missed" when message.IsFromMe => (glyph, kind, "No answer · " + Formatting.MessageTime(message.Timestamp)),
+            "missed" => (glyph, video ? "Missed video call" : "Missed audio call", Formatting.MessageTime(message.Timestamp)),
             "started" => (glyph, kind, "Ongoing"),
             _ => (glyph, kind, call is null ? "" : CallDuration(call)),
         };
     }
+
+    // MARK: Calls (CallCardView on macOS)
+
+    public bool IsCall => Attachment.Kind == AttachmentKind.Call;
+    /// <summary>Call Back (in the browser), on every call.</summary>
+    public Visibility CallBackVisibility => IsCall ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>The pill's icon: red on a call you missed.</summary>
+    public Brush GlyphBrush => (Brush)Application.Current.Resources[
+        IsCall && Attachment.Call?.Outcome == "missed" && !Message.IsFromMe ? "SystemFillColorCriticalBrush" : "TextFillColorSecondaryBrush"];
 
     private static string CallDuration(CallInfo call)
     {

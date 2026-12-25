@@ -212,6 +212,23 @@ What it does:
   fetches the poll again (`poll_point_query`, `queryPoll` in `polls.go`; shared with macOS).
 - **Attachments** (`Core/MediaService.cs`, `ViewModels/AttachmentItem.cs`): photos, GIFs,
   stickers and video previews in the chat; files, calls, polls and places as pills.
+  - **Calls** happen in the browser, as on macOS (`CallManager`): Hermes can't make or take
+    Messenger's calls, the web app can. The phone and camera by the chat's name (Conversation ›
+    Audio Call / Video Call on macOS) and **Call Back** on a call in the chat open the chat on
+    facebook.com (`threads.browserPath`; `ChatStore.StartCall`), where you press call. A call you
+    missed has a red icon; yours they didn't answer says "No answer". An **incoming call** (the
+    core's `incomingCall` event; not your own calls ringing on your other devices) is Windows'
+    incoming call notification (`AppNotificationScenario.IncomingCall`: it stays and rings),
+    with the caller's picture, "answer in your browser", **Open Messenger** (opens the chat in
+    the browser) and **Dismiss**; clicking it opens the chat in Hermes. It goes when the call
+    stops ringing, or after 45 seconds (`IncomingCallPanel` on macOS).
+    Calling in Hermes itself was looked into (2026-12-25) and left: Windows has the ringing
+    notification and media APIs, but nothing speaks Messenger's calls. whatsmeow only sees
+    encrypted chats' calls and can decline them (`RejectCall`), mautrix-meta has only the call
+    log, and Meta's call signaling is undocumented (reverse-engineering it would be large,
+    fragile and risk the account). A WebView2 window showing Messenger's web call page was
+    the in-app alternative, turned down (no embedded web views, as for sign-in). A native
+    Decline for encrypted chats was possible but not wanted.
   - **Voice messages** play in the chat (`ViewModels/VoicePlayer.cs`; new on Windows: the
     Mac shows a pill that opens the file): play/pause, a slider to go elsewhere in it, the time
     ("0:12 / 0:45", its length before it plays, read from the file once its row shows), and the
@@ -288,7 +305,7 @@ GIF files animate in the chat (WinUI's `BitmapImage` plays them).
 
 Not in it yet: playing GIFs that Messenger sends as MP4 videos in the chat itself (a play
 button; they play in the viewer), recording voice messages, a preview card for a
-link being typed (macOS shows one in the message field), recent reactions in the menu, the poll animations, the chat's quick reaction button (in the theme's color on macOS), read pictures flying to their new message, calls, chats in
+link being typed (macOS shows one in the message field), recent reactions in the menu, the poll animations, the chat's quick reaction button (in the theme's color on macOS), read pictures flying to their new message, chats in
 their own windows, multiple accounts, logging out.
 
 ### Testing it
@@ -415,7 +432,7 @@ URL to open by hand). Firefox isn't supported yet (it registers hosts under
 
 | Part | Work |
 |---|---|
-| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Still to port from the Mac: chats in their own windows, calls (opening the chat in the browser), multiple accounts, logging out. |
+| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Still to port from the Mac: chats in their own windows, multiple accounts (both put off for now), logging out. |
 | Live updates in regular chats (delayed) | Meta turned on "open write" (gkx 9575) for most accounts on 2026-12-22. New messages in some unencrypted chats then come only as a database 1 transaction that bumps the sequence ID (`LSUpsertSequenceId`, with `LSDisableSyncForSyncGroup` for group 10), and the message itself arrived only at the next reconnect. This isn't Windows-specific: `main` has the same mautrix-meta. mautrix-meta from 2026-12-23 resnapshots the mailbox after such a bump (upstream #764, #814, #847), and LibHermes now uses it. `Configs successfully setup!` logs `messenger_open_write`. Such messages now arrive 3 to 33 s late: messagix waits 3 s after the bump and resnapshots at most every 30 s. Tested on 2026-12-25: a message sent at 08:27:03 arrived at 08:27:35. The web client reads these chats live from database 237 ("open ignition"); upstream #859 (still open) adds that. |
 | Key storage | `device.json`, `e2ee.db` and the session rely on the profile folder's ACL. Consider an explicit owner-only ACL or DPAPI. |
 | Updates and installer | Sparkle → MSIX / Velopack / WinGet; the installer would also register the sign-in host. |

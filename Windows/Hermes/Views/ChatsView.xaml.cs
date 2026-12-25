@@ -299,6 +299,33 @@ public sealed partial class ChatsView : UserControl
         await Store.LoadOlder();
     }
 
+    // MARK: - Calls (in the browser, as on macOS)
+
+    private void AudioCall_Click(object sender, RoutedEventArgs e)
+    {
+        if (Store.OpenChat is { } chat)
+        {
+            _ = Store.StartCall(chat.Id, video: false);
+        }
+    }
+
+    private void VideoCall_Click(object sender, RoutedEventArgs e)
+    {
+        if (Store.OpenChat is { } chat)
+        {
+            _ = Store.StartCall(chat.Id, video: true);
+        }
+    }
+
+    /// <summary>Call Back on a call in the chat (CallCardView on macOS).</summary>
+    private void CallBack_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is AttachmentItem { IsCall: true } item)
+        {
+            _ = Store.StartCall(item.Message.ThreadId, video: item.Attachment.Call?.IsVideo == true);
+        }
+    }
+
     // MARK: - Refresh (Ctrl+R, F5; Conversation › Refresh on macOS)
 
     private void Refresh_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)

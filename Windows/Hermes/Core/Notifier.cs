@@ -35,6 +35,7 @@ public sealed class Notifier
         _ui = ui;
         _store.MessageArrived += Handle;
         _store.ReactionArrived += Handle;
+        _store.CallSignal += Handle;
         _store.ConversationsChanged += ClearRead;
         _store.PropertyChanged += StoreChanged;
     }
@@ -111,6 +112,84 @@ public sealed class Notifier
             : $"Reacted {reaction.Emoji} to “{quoted}”";
         _ = Post(chat, sender?.Name is { Length: > 0 } n ? n : chat.Name, sender?.AvatarUrl, body,
             $"reaction-{reaction.MessageId}-{reaction.SenderId}");
+    }
+
+    // MARK: - Incoming calls (CallManager and IncomingCallPanel on macOS)
+
+    /// <summary>How long a call rings here at most (the core's signal that it stopped may not come).</summary>
+    private static readonly TimeSpan RingFor = TimeSpan.FromSeconds(45);
+    private string? _ringing;
+
+    /// <summary>
+    /// A ringing call: Windows' incoming call notification (it stays, and rings until it's
+    /// gone), with Open Messenger (it's answered in the browser) and Dismiss. Removed when the
+    /// call stops ringing, or after 45 seconds.
+    /// </summary>
+    private async void Handle(IncomingCallEvent call)
+    {
+        if (!call.IsRinging)
+        {
+            if (call.Id == _ringing)
+            {
+                StopRinging();
+            }
+            return;
+        }
+        if (call.Id == _ringing || !_registered)
+        {
+            return;
+        }
+        StopRinging();
+        _ringing = call.Id;
+        var (name, avatarUrl) = _store.Caller(call);
+        _core.Log($"Windows: {(call.IsVideo ? "video" : "audio")} call ringing in {call.ThreadId}");
+        var builder = new AppNotificationBuilder()
+            .SetScenario(AppNotificationScenario.IncomingCall)
+            .AddArgument("action", "open")
+            .AddArgument("threadID", call.ThreadId)
+            .AddText(name)
+            .AddText(call.IsVideo ? "Video call · answer in your browser" : "Audio call · answer in your browser")
+            .AddButton(new AppNotificationButton("Open Messenger")
+                .AddArgument("action", call.IsVideo ? "videoCall" : "audioCall")
+                .AddArgument("threadID", call.ThreadId))
+            .AddButton(new AppNotificationButton("Dismiss")
+                .AddArgument("action", "dismissCall")
+                .AddArgument("threadID", call.ThreadId));
+        if (await NotificationPictures.Local(avatarUrl) is { } picture)
+        {
+            builder.SetAppLogoOverride(picture, AppNotificationImageCrop.Circle);
+        }
+        if (_ringing != call.Id)
+        {
+            return; // It stopped meanwhile.
+        }
+        var notification = builder.BuildNotification();
+        notification.Tag = Short("call-" + call.Id);
+        notification.Group = "calls";
+        try
+        {
+            AppNotificationManager.Default.Show(notification);
+        }
+        catch (Exception e)
+        {
+            _core.Log("Windows: showing the incoming call failed: " + e.Message);
+            _ringing = null;
+            return;
+        }
+        await Task.Delay(RingFor);
+        if (_ringing == call.Id)
+        {
+            StopRinging();
+        }
+    }
+
+    private void StopRinging()
+    {
+        if (_ringing is { } id && _registered)
+        {
+            _ = AppNotificationManager.Default.RemoveByTagAndGroupAsync(Short("call-" + id), "calls");
+        }
+        _ringing = null;
     }
 
     /// <summary>A group's message is titled with the group, then "Sender: text".</summary>
@@ -275,6 +354,13 @@ public sealed class Notifier
                 break;
             case "markRead":
                 _ = WhenReady(() => _store.MarkRead(threadId));
+                break;
+            case "audioCall" or "videoCall":
+                StopRinging();
+                _ = _store.StartCall(threadId, video: action == "videoCall");
+                break;
+            case "dismissCall":
+                StopRinging();
                 break;
             default:
                 App.BringToFront();

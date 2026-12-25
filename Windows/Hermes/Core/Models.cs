@@ -278,6 +278,21 @@ public sealed class ReactionEvent
     [JsonPropertyName("messageText")] public string? MessageText { get; set; }
 }
 
+/// <summary>
+/// A call signal (apiIncomingCallEvent): ringing when it starts (with the caller), and the same
+/// ID once it stops ringing (answered, declined, or given up).
+/// </summary>
+public sealed class IncomingCallEvent
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("threadID")] public string ThreadId { get; set; } = "";
+    [JsonPropertyName("callerID")] public string CallerId { get; set; } = "";
+    [JsonPropertyName("isVideo")] public bool IsVideo { get; set; }
+    /// <summary>Milliseconds since 1970.</summary>
+    [JsonPropertyName("timestamp")] public long Timestamp { get; set; }
+    [JsonPropertyName("isRinging")] public bool IsRinging { get; set; }
+}
+
 /// <summary>Someone else read the chat up to <see cref="Timestamp"/> (apiReadReceiptEvent).</summary>
 public sealed class ReadReceiptEvent
 {

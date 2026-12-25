@@ -93,12 +93,19 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <FontIcon Glyph="{x:Bind Glyph}" FontSize="18" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <FontIcon Glyph="{x:Bind Glyph}" FontSize="18" VerticalAlignment="Center" Foreground="{x:Bind GlyphBrush}" />
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                             <TextBlock Text="{x:Bind Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource IncomingTextBrush}" />
                             <TextBlock Text="{x:Bind Subtitle}" Visibility="{x:Bind SubtitleVisibility}" TextTrimming="CharacterEllipsis"
                                        Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
+                        <!-- On a call: Call Back, in the browser (CallCardView on macOS). -->
+                        <Button Grid.Row="1" Grid.ColumnSpan="2" Content="Call Back" HorizontalAlignment="Stretch" Margin="0,8,0,0"
+                                Visibility="{x:Bind CallBackVisibility}" Click="CallBack_Click" />
                     </Grid>
                 </Border>
             </Grid>
@@ -474,6 +481,17 @@
                     <TextBlock Text="{x:Bind Store.OpenChat.Name, Mode=OneWay, FallbackValue=''}" VerticalAlignment="Center"
                                Style="{StaticResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                        <!-- Conversation › Audio Call / Video Call on macOS: calls are made in the browser. -->
+                        <Button Click="AudioCall_Click" Background="Transparent" BorderThickness="0"
+                                ToolTipService.ToolTip="Audio Call (in your browser)" AutomationProperties.Name="Audio Call"
+                                Visibility="{x:Bind Store.HasOpenChat, Mode=OneWay}">
+                            <FontIcon Glyph="&#xE717;" FontSize="16" />
+                        </Button>
+                        <Button Click="VideoCall_Click" Background="Transparent" BorderThickness="0"
+                                ToolTipService.ToolTip="Video Call (in your browser)" AutomationProperties.Name="Video Call"
+                                Visibility="{x:Bind Store.HasOpenChat, Mode=OneWay}">
+                            <FontIcon Glyph="&#xE714;" FontSize="16" />
+                        </Button>
                         <!-- Conversation › Refresh on macOS: the chat loaded again from Messenger. -->
                         <Button Click="Refresh_Click" Background="Transparent" BorderThickness="0"
                                 ToolTipService.ToolTip="Refresh (Ctrl+R)" AutomationProperties.Name="Refresh"

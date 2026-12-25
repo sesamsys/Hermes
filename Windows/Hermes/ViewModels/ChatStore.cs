@@ -111,6 +111,47 @@ public sealed class ChatStore : Observable
     /// <summary>Someone reacted to one of your messages.</summary>
     public event Action<ReactionEvent>? ReactionArrived;
 
+    /// <summary>A call rings, or stops ringing (not your own calls ringing elsewhere).</summary>
+    public event Action<IncomingCallEvent>? CallSignal;
+
+    // MARK: - Calls (CallManager on macOS: calling stays in the browser)
+
+    /// <summary>
+    /// Audio Call, Video Call and Call Back: the chat on facebook.com in the browser, where
+    /// Messenger calls (the web's calling isn't available to Hermes, as on macOS).
+    /// </summary>
+    public async Task StartCall(string threadId, bool video)
+    {
+        string path;
+        try
+        {
+            path = (await _core.Call<PathResult>("threads.browserPath", new { threadID = threadId }))?.Path ?? "";
+        }
+        catch (CoreException)
+        {
+            path = "";
+        }
+        if (!path.StartsWith('/'))
+        {
+            path = $"/messages/t/{Uri.EscapeDataString(threadId)}/";
+        }
+        _core.Log($"Windows: {(video ? "video" : "audio")} call in {threadId}: opening the chat in the browser");
+        if (await MediaService.OpenLink("https://www.facebook.com" + path) is { } problem)
+        {
+            Error = problem;
+        }
+    }
+
+    /// <summary>The chat's name for a call's caller: theirs (their 1:1 chat's ID is theirs), else the chat's.</summary>
+    public (string Name, string? AvatarUrl) Caller(IncomingCallEvent call)
+    {
+        var chat = Find(call.ThreadId);
+        var person = chat?.Conversation.Participants.FirstOrDefault(p => p.Id == call.CallerId);
+        var direct = Find(call.CallerId);
+        var name = person?.Name is { Length: > 0 } n ? n : direct?.Name is { Length: > 0 } d ? d : chat?.Name ?? "Messenger";
+        return (name, person?.AvatarUrl ?? direct?.Conversation.AvatarUrl ?? chat?.Conversation.AvatarUrl);
+    }
+
     /// <summary>A chat was added, changed (read, a new message) or removed, or the list was cleared.</summary>
     public event Action? ConversationsChanged;
 
@@ -269,6 +310,14 @@ public sealed class ChatStore : Observable
                 if (HermesCore.Decode<TypingEvent>(data) is { } typing)
                 {
                     SetTyping(typing);
+                }
+                break;
+            case "incomingCall":
+                // Your own call ringing on your other devices isn't for you (as on macOS).
+                if (HermesCore.Decode<IncomingCallEvent>(data) is { } call && Account is { } me &&
+                    (!call.IsRinging || call.CallerId != me.Id))
+                {
+                    CallSignal?.Invoke(call);
                 }
                 break;
             case "readReceipt":
