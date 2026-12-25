@@ -42,6 +42,7 @@ public sealed partial class MainWindow : Window
             _core.Stop();
         };
         StartCore();
+        StartUpdates();
     }
 
     /// <summary>Message and reaction notifications; also handles clicks on them.</summary>

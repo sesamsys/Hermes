@@ -299,6 +299,12 @@ public sealed partial class ChatsView : UserControl
         await Store.LoadOlder();
     }
 
+    // MARK: - The app's menu (⋯ above the chat list)
+
+    private void CheckForUpdates_Click(object sender, RoutedEventArgs e) => _ = App.CheckForUpdates();
+
+    private void About_Click(object sender, RoutedEventArgs e) => _ = App.ShowAbout();
+
     // MARK: - Calls (in the browser, as on macOS)
 
     private void AudioCall_Click(object sender, RoutedEventArgs e)

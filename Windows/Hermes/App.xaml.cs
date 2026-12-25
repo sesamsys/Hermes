@@ -30,6 +30,11 @@ public partial class App : Application
     /// <summary>Another launch of the app: show the window that's already open.</summary>
     public static void BringToFront() => _window?.DispatcherQueue.TryEnqueue(() => _window.BringToFront());
 
+    /// <summary>Check for Updates… (the chat list's menu; Hermes › Check for Updates… on macOS).</summary>
+    public static Task CheckForUpdates() => _window?.CheckForUpdates() ?? Task.CompletedTask;
+
+    public static Task ShowAbout() => _window?.ShowAbout() ?? Task.CompletedTask;
+
     /// <summary>
     /// An activation passed on by another launch (Program.cs), or this one's: a notification
     /// click is handled, anything else brings the window forward.

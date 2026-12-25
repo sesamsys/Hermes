@@ -8,10 +8,16 @@
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>Hermes</RootNamespace>
     <AssemblyName>Hermes</AssemblyName>
+    <!-- The Windows releases' own version (windows-v… on GitHub); Windows/release.ps1 sets it.
+         Which macOS release each is based on is in its notes (Windows/releases). -->
+    <Version>0.1.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\Hermes.ico</ApplicationIcon>
     <UseWinUI>true</UseWinUI>
     <WindowsPackageType>None</WindowsPackageType>
+    <!-- No MSIX package is made, but without this `dotnet publish` leaves out Hermes.pri and the
+         compiled XAML (*.xbf): the published app then crashes in WinUI at launch (0xc000027b). -->
+    <EnableMsixTooling>true</EnableMsixTooling>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -35,6 +41,8 @@
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
     <!-- Drawing the taskbar's unread count (TaskbarBadge). -->
     <PackageReference Include="System.Drawing.Common" Version="10.0.16" />
+    <!-- The installer and updates (Sparkle on macOS): Core/Updater.cs, Windows/release.ps1. -->
+    <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 
   <ItemGroup>
@@ -48,8 +56,12 @@
           WorkingDirectory="$(LibHermesDir)"
           EnvironmentVariables="CGO_ENABLED=0;GOOS=windows;GOARCH=$(GoArch)" />
   </Target>
+  <!-- A release also has the sign-in helper, which the installer registers (Core/SignInHost.cs). -->
   <Target Name="PublishHermesd" AfterTargets="Publish">
     <Exec Command="&quot;$(GoExe)&quot; build -trimpath -o &quot;$(PublishDir)hermesd.exe&quot; ./cmd/hermesd"
+          WorkingDirectory="$(LibHermesDir)"
+          EnvironmentVariables="CGO_ENABLED=0;GOOS=windows;GOARCH=$(GoArch)" />
+    <Exec Command="&quot;$(GoExe)&quot; build -trimpath -o &quot;$(PublishDir)hermes-signin.exe&quot; ./cmd/hermes-signin"
           WorkingDirectory="$(LibHermesDir)"
           EnvironmentVariables="CGO_ENABLED=0;GOOS=windows;GOARCH=$(GoArch)" />
   </Target>

@@ -13,6 +13,14 @@ public static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // First (Velopack): run by the installer, an update or the uninstaller with its own
+        // arguments, it does that and exits. The sign-in host is registered on install and
+        // after each update (a new hermes-signin.exe), removed on uninstall.
+        Velopack.VelopackApp.Build()
+            .OnAfterInstallFastCallback(_ => Core.SignInHost.Register())
+            .OnAfterUpdateFastCallback(_ => Core.SignInHost.Register())
+            .OnBeforeUninstallFastCallback(_ => Core.SignInHost.Unregister())
+            .Run();
         WinRT.ComWrappersSupport.InitializeComWrappers();
         var instance = AppInstance.FindOrRegisterForKey("main");
         if (!instance.IsCurrent)

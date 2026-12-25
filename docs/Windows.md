@@ -10,7 +10,8 @@ the architecture and LibHermes, and this for what differs on Windows.
 |---|---|
 | Build, install and relaunch after every change with `Support/install.sh` | Doesn't apply (Xcode, `/Applications`). Run the Go checks below and build the app (`dotnet build` in `Windows/Hermes`), or `Windows/install-signin.ps1` after changing the sign-in host. |
 | The Swift app in `App/` (AppKit) | `Windows/Hermes` (WinUI 3, C#). It has no code in common with `App/`; port features from it by behavior. |
-| `xcodebuild`, `Support/build-core.sh`, `release.sh`, notarization, Sparkle, `Signing.local.xcconfig` | Don't apply. |
+| `xcodebuild`, `Support/build-core.sh`, notarization, `Signing.local.xcconfig` | Don't apply. |
+| `Support/release.sh`, Sparkle, `appcast.xml`, `build/Hermes-<version>.md` | `Windows/release.ps1`, Velopack, `releases.win.json`, `Windows/releases/<version>.md`: see [Releases and updates](#releases-and-updates). Windows releases have their own version line. |
 | Shortcuts tests (`shortcuts run "MM Test Send"`), Siri, Spotlight, widget, Share extension | Don't apply; there is no Windows equivalent yet. |
 | Data in `~/Library/Application Support/Hermes/` | `%APPDATA%\Hermes\` (`os.UserConfigDir()`), same files. |
 | `brew install go` | `winget install GoLang.Go` |
@@ -322,6 +323,11 @@ this way: code run while the list lays out rows (`DataContextChanged`) that call
 `StorageFile`, which waits by pumping messages and re-enters layout. Start such work after the
 pass (`await Task.Yield()`, as `AttachmentItem.LoadPicture` does).
 
+A published (installed) Hermes that crashes this way at launch, while the build runs fine, is
+missing `Hermes.pri` (Hermes's compiled XAML): unpackaged WinUI apps get it from `dotnet publish`
+only with `EnableMsixTooling` (set in `Hermes.csproj`; no MSIX package is made). `release.ps1`
+checks for it.
+
 A `DispatcherQueueTimer` that only a local variable refers to can be garbage-collected before it
 fires; then its work never happens, depending on when a collection runs. Keep it in a field (as
 `VoicePlayer` does) or use `await Task.Delay(...)`. That was why a chat sometimes never
@@ -413,7 +419,8 @@ doesn't need one). Publishing to the Chrome Web Store or Edge Add-ons gives a ne
 
 Once per PC (the app tells you if the host is missing):
 
-1. `.\Windows\install-signin.ps1` (builds and registers the host for Edge and Chrome).
+1. An installed Hermes registers the host itself (see [Releases and updates](#releases-and-updates)).
+   For a build, `.\Windows\install-signin.ps1` (builds and registers the host for Edge and Chrome).
 2. In Edge, `edge://extensions` (Chrome: `chrome://extensions`): turn on Developer mode,
    **Load unpacked**, choose `Windows\SignInExtension`. Check the ID is
    `ohdljkialpkkopjfgjoimoobhnmofpmp`.
@@ -428,6 +435,42 @@ The browser has to be the default one, or the tab opens elsewhere (`open: false`
 URL to open by hand). Firefox isn't supported yet (it registers hosts under
 `HKCU\Software\Mozilla\NativeMessagingHosts` with an extension ID instead of an origin).
 
+## Releases and updates
+
+Windows releases are Velopack packages on GitHub Releases of **sesamsys/Hermes**, tagged
+`windows-v<version>` (Sparkle and `Support/release.sh` on macOS). They have their own version
+line (0.1.0, …); each one's notes start with the macOS release it's based on ("Based on Hermes
+for Mac 2.0.1.").
+
+- **Installing:** `HermesWindows-win-Setup.exe` from the release. It installs for this user
+  only, no administrator rights, to `%LOCALAPPDATA%\HermesWindows` (pack ID `HermesWindows`, not
+  `Hermes`: `%LOCALAPPDATA%\Hermes` has the sign-in host and notification pictures), with Start
+  menu and desktop shortcuts, and starts Hermes. Data stays in `%APPDATA%\Hermes`. It isn't
+  code-signed, so SmartScreen warns the first time (More info › Run anyway). Uninstall from
+  Windows' Settings › Apps.
+- **The sign-in host:** Velopack runs `Hermes.exe` with its own arguments on install, after each
+  update, and before uninstalling; `Program.cs` hands that to `VelopackApp` first, which registers
+  the host (`Core/SignInHost.cs`, as `install-signin.ps1` does: copied to
+  `%LOCALAPPDATA%\Hermes\SignIn`, outside the app's folder, so an update can replace the app while
+  a browser has the host open) and removes it on uninstall. The extension is still loaded by hand.
+- **Updates** (`Core/Updater.cs`, `MainWindow.Updates.cs`), like Sparkle: checked a moment after
+  launch if the last check was a day ago, then daily (`%APPDATA%\Hermes\windows-updates.json`
+  keeps the last check and a skipped version). A newer release shows "A new version of Hermes is
+  available!" with its notes: **Install and Relaunch** (downloads it, the delta when there is
+  one, with progress, then restarts), **Skip This Version**, **Remind Me Later**. ⋯ (above the
+  chat list) › **Check for Updates…** checks now ("You're up to date!"); **About Hermes** shows
+  the version. Only an installed Hermes updates: a build folder's says so.
+- **Making a release:** write `Windows/releases/<version>.md` (the notes: "Based on Hermes for
+  Mac …", then `## What's new` and `## Fixes`, user-facing, as on macOS; the update dialog shows
+  them), then `.\Windows\release.ps1 -Version <version>`. It publishes the app (Release, x64,
+  self-contained, with `hermesd.exe` and `hermes-signin.exe`; `-p:Version` sets the version),
+  downloads the previous release for the delta, packs it (`vpk pack`) and uploads a **draft**
+  release (`vpk upload github`, with `gh auth token`); publish it on GitHub after a look, or pass
+  `-Publish`. `-NoUpload` only packs, into `Windows/build/releases`, to try the installer. Needs
+  `vpk` (`dotnet tool install -g vpk --version 1.2.161`, the same version as the `Velopack`
+  package) and the GitHub CLI signed in. The installer is about 125 MB (.NET and the Windows App
+  SDK are in it); updates after the first are deltas.
+
 ## What's left
 
 | Part | Work |
@@ -435,6 +478,7 @@ URL to open by hand). Firefox isn't supported yet (it registers hosts under
 | The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Still to port from the Mac: chats in their own windows, multiple accounts (both put off for now), logging out. |
 | Live updates in regular chats (delayed) | Meta turned on "open write" (gkx 9575) for most accounts on 2026-12-22. New messages in some unencrypted chats then come only as a database 1 transaction that bumps the sequence ID (`LSUpsertSequenceId`, with `LSDisableSyncForSyncGroup` for group 10), and the message itself arrived only at the next reconnect. This isn't Windows-specific: `main` has the same mautrix-meta. mautrix-meta from 2026-12-23 resnapshots the mailbox after such a bump (upstream #764, #814, #847), and LibHermes now uses it. `Configs successfully setup!` logs `messenger_open_write`. Such messages now arrive 3 to 33 s late: messagix waits 3 s after the bump and resnapshots at most every 30 s. Tested on 2026-12-25: a message sent at 08:27:03 arrived at 08:27:35. The web client reads these chats live from database 237 ("open ignition"); upstream #859 (still open) adds that. |
 | Key storage | `device.json`, `e2ee.db` and the session rely on the profile folder's ACL. Consider an explicit owner-only ACL or DPAPI. |
-| Updates and installer | Sparkle → MSIX / Velopack / WinGet; the installer would also register the sign-in host. |
+| Code signing | The installer and app aren't signed: SmartScreen warns on the first install (More info › Run anyway). Signing (e.g. Azure Trusted Signing) can be added to `release.ps1` later (`vpk pack --signParams`/`--azureTrustedSignFile`) without other changes. |
+| The sign-in extension | Still loaded unpacked (Developer mode) by hand; the installer only registers its host. Publishing it in the Edge and Chrome stores would make that one click. |
 | Firefox sign-in | A Firefox build of the extension and its host registration. |
 | Mac-only extras | Shortcuts, Siri, Spotlight, the widget, the Share extension, Contacts, Quick Look: drop or replace later. |
