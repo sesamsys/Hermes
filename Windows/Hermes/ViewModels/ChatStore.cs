@@ -640,6 +640,30 @@ public sealed class ChatStore : Observable
         }
     }
 
+    /// <summary>
+    /// Creates a group chat with these people (at least two besides you); it's added to the list.
+    /// New groups aren't end-to-end encrypted.
+    /// </summary>
+    public async Task<ConversationItem?> CreateGroup(IReadOnlyList<string> userIds)
+    {
+        try
+        {
+            if (await _core.Call<Conversation>("threads.createGroup", new { userIDs = userIds }) is not { } conversation)
+            {
+                return null;
+            }
+            Upsert(conversation);
+            _core.Log($"Windows: created group {conversation.Id} with {userIds.Count} people");
+            return _conversations.GetValueOrDefault(conversation.Id);
+        }
+        catch (CoreException e)
+        {
+            _core.Log($"Windows: creating a group with {userIds.Count} people failed: {e.Message}");
+            Error = "Couldn't create the group: " + e.Message;
+            return null;
+        }
+    }
+
     /// <summary>Whether the chat is (still) in the list, also while it's being moved.</summary>
     public bool IsListed(ConversationItem item) => Shown.Contains(item);
 

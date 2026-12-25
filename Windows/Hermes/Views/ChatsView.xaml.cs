@@ -1211,21 +1211,48 @@ public sealed partial class ChatsView : UserControl
             return;
         }
         var already = Store.Members().Select(m => m.Id).ToHashSet();
-        var chosen = new ObservableCollection<PersonItem>();
+        var chosen = await PickPeople("Add Members", $"Find people to add to {group.Name}.", "Add", already);
+        if (chosen is { Count: > 0 })
+        {
+            await Store.AddMembers(chosen.Select(p => p.Id).ToList());
+        }
+    }
+
+    private bool _peoplePickerOpen;
+
+    /// <summary>
+    /// Asks for people on Messenger (NewChatViewController on macOS, which serves New Chat and Add
+    /// Members too). Each person picked from the suggestions (a click, or Enter) becomes a row
+    /// with a remove button; Enter on a typed name takes the first match. With people chosen and
+    /// the box empty, Enter confirms. Returns null when canceled.
+    /// </summary>
+    private async Task<List<PersonItem>?> PickPeople(string title, string note, string action, IReadOnlySet<string> excluded)
+    {
+        if (_peoplePickerOpen)
+        {
+            return null;
+        }
+        _peoplePickerOpen = true;
+        var chosen = new List<PersonItem>();
         var searches = 0;
         var box = new AutoSuggestBox
         {
-            PlaceholderText = "Name",
+            PlaceholderText = "To: name",
             QueryIcon = new SymbolIcon(Symbol.Find),
             UpdateTextOnSelect = false,
             ItemTemplate = (DataTemplate)Resources["PersonTemplate"],
         };
         var chips = new StackPanel { Spacing = 4 };
+        var status = new TextBlock
+        {
+            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+        };
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = "Add Members",
-            PrimaryButtonText = "Add",
+            Title = title,
+            PrimaryButtonText = action,
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Primary,
             IsPrimaryButtonEnabled = false,
@@ -1235,12 +1262,17 @@ public sealed partial class ChatsView : UserControl
                 Width = 380,
                 Children =
                 {
-                    new TextBlock { Text = $"Find people to add to {group.Name}.", TextWrapping = TextWrapping.Wrap },
+                    new TextBlock { Text = note, TextWrapping = TextWrapping.Wrap },
                     box,
                     chips,
+                    status,
                 },
             },
         };
+        var confirmed = false;
+        List<PersonItem> Available(IEnumerable<Participant> found) =>
+            found.Where(p => !excluded.Contains(p.Id) && chosen.All(c => c.Id != p.Id))
+                .Select(p => new PersonItem(p)).ToList();
         void ShowChosen()
         {
             chips.Children.Clear();
@@ -1262,12 +1294,25 @@ public sealed partial class ChatsView : UserControl
                 {
                     chosen.Remove(person);
                     ShowChosen();
+                    box.Focus(FocusState.Programmatic);
                 };
                 Grid.SetColumn(remove, 1);
                 chip.Children.Add(remove);
                 chips.Children.Add(chip);
             }
             dialog.IsPrimaryButtonEnabled = chosen.Count > 0;
+        }
+        void Add(PersonItem person)
+        {
+            if (chosen.All(c => c.Id != person.Id))
+            {
+                chosen.Add(person);
+                ShowChosen();
+            }
+            box.Text = "";
+            box.ItemsSource = null;
+            status.Text = "";
+            searches++;
         }
         box.TextChanged += async (sender, args) =>
         {
@@ -1280,40 +1325,62 @@ public sealed partial class ChatsView : UserControl
             if (query.Length == 0)
             {
                 sender.ItemsSource = null;
+                status.Text = "";
                 return;
             }
-            await Task.Delay(300);
+            // Stored contacts at once; Messenger's search once typing pauses.
+            var local = await Store.FindPeople(query, includeMessenger: false);
             if (search != searches)
             {
                 return;
             }
-            var found = await Store.FindPeople(query, includeMessenger: true);
-            if (search == searches)
-            {
-                sender.ItemsSource = found.Where(p => !already.Contains(p.Id) && chosen.All(c => c.Id != p.Id))
-                    .Select(p => new PersonItem(p)).ToList();
-            }
-        };
-        // A click or Enter on someone (not moving through the list with the arrow keys) adds them.
-        box.QuerySubmitted += (sender, args) =>
-        {
-            if (args.ChosenSuggestion is not PersonItem person)
+            sender.ItemsSource = Available(local);
+            status.Text = "Searching Messenger…";
+            await Task.Delay(350);
+            if (search != searches)
             {
                 return;
             }
-            if (chosen.All(c => c.Id != person.Id))
+            var all = Available(await Store.FindPeople(query, includeMessenger: true));
+            if (search != searches)
             {
-                chosen.Add(person);
-                ShowChosen();
+                return;
             }
-            sender.Text = "";
-            sender.ItemsSource = null;
+            sender.ItemsSource = all;
+            status.Text = all.Count == 0 ? "No one found." : "";
+        };
+        box.QuerySubmitted += (sender, args) =>
+        {
+            if (args.ChosenSuggestion is PersonItem person)
+            {
+                Add(person);
+            }
+            else if (sender.Text.Trim().Length > 0)
+            {
+                if ((sender.ItemsSource as List<PersonItem>)?.FirstOrDefault() is { } first)
+                {
+                    Add(first);
+                }
+            }
+            else if (chosen.Count > 0)
+            {
+                confirmed = true;
+                dialog.Hide();
+            }
         };
         dialog.Opened += (_, _) => box.Focus(FocusState.Programmatic);
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary && chosen.Count > 0)
+        try
         {
-            await Store.AddMembers(chosen.Select(p => p.Id).ToList());
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+            {
+                confirmed = true;
+            }
         }
+        finally
+        {
+            _peoplePickerOpen = false;
+        }
+        return confirmed && chosen.Count > 0 ? chosen : null;
     }
 
     // MARK: - Pinned messages (PinnedMessagesViewController on macOS)
@@ -1486,8 +1553,6 @@ public sealed partial class ChatsView : UserControl
 
     // MARK: - New chat (Ctrl+N)
 
-    private bool _newChatOpen;
-
     private void NewChat_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;
@@ -1495,101 +1560,21 @@ public sealed partial class ChatsView : UserControl
     }
 
     /// <summary>
-    /// Finds someone on Messenger and opens your chat with them, starting one if there's none
-    /// (NewChatViewController on macOS).
+    /// Finds people on Messenger: one person opens your chat with them (starting one if there's
+    /// none), several start a new group (MainWindowController.newChat on macOS).
     /// </summary>
     private async void NewChat_Click(object sender, RoutedEventArgs e)
     {
-        if (_newChatOpen)
+        var chosen = await PickPeople("New Chat", "Add one person for a direct chat, or several for a group.",
+            "Chat", new HashSet<string>());
+        if (chosen is null)
         {
             return;
         }
-        _newChatOpen = true;
-        PersonItem? chosen = null;
-        var searches = 0;
-        var box = new AutoSuggestBox
-        {
-            PlaceholderText = "Name",
-            QueryIcon = new SymbolIcon(Symbol.Find),
-            TextMemberPath = nameof(PersonItem.Name),
-            UpdateTextOnSelect = false,
-            ItemTemplate = (DataTemplate)Resources["PersonTemplate"],
-        };
-        var status = new TextBlock
-        {
-            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-        };
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            Title = "New Chat",
-            CloseButtonText = "Cancel",
-            Content = new StackPanel
-            {
-                Spacing = 8,
-                Width = 380,
-                Children =
-                {
-                    new TextBlock { Text = "Find someone on Messenger by name.", TextWrapping = TextWrapping.Wrap },
-                    box,
-                    status,
-                },
-            },
-        };
-        box.TextChanged += async (sender, args) =>
-        {
-            if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput)
-            {
-                return;
-            }
-            var search = ++searches;
-            var query = sender.Text.Trim();
-            if (query.Length == 0)
-            {
-                sender.ItemsSource = null;
-                status.Text = "";
-                return;
-            }
-            // Stored contacts at once; Messenger's search once typing pauses.
-            var local = await Store.FindPeople(query, includeMessenger: false);
-            if (search != searches)
-            {
-                return;
-            }
-            sender.ItemsSource = local.Select(p => new PersonItem(p)).ToList();
-            status.Text = "Searching Messenger…";
-            await Task.Delay(350);
-            if (search != searches)
-            {
-                return;
-            }
-            var all = await Store.FindPeople(query, includeMessenger: true);
-            if (search != searches)
-            {
-                return;
-            }
-            sender.ItemsSource = all.Select(p => new PersonItem(p)).ToList();
-            status.Text = all.Count == 0 ? "No one found." : "";
-        };
-        box.QuerySubmitted += (sender, args) =>
-        {
-            chosen = args.ChosenSuggestion as PersonItem ?? (sender.ItemsSource as List<PersonItem>)?.FirstOrDefault();
-            if (chosen is not null)
-            {
-                dialog.Hide();
-            }
-        };
-        dialog.Opened += (_, _) => box.Focus(FocusState.Programmatic);
-        try
-        {
-            await dialog.ShowAsync();
-        }
-        finally
-        {
-            _newChatOpen = false;
-        }
-        if (chosen is not null && await Store.OpenDirectChat(chosen.Id) is { } chat)
+        var chat = chosen.Count == 1
+            ? await Store.OpenDirectChat(chosen[0].Id)
+            : await Store.CreateGroup(chosen.Select(p => p.Id).ToList());
+        if (chat is not null)
         {
             Show(chat);
         }

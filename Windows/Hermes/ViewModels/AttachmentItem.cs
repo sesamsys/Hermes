@@ -74,6 +74,10 @@ public sealed class AttachmentItem : Observable
         _scale = scale;
         try
         {
+            // Called while the list lays out its rows (DataContextChanged) or updates them. Opening
+            // the file (StorageFile) can pump messages while it waits, and XAML fails fast with
+            // E_UNEXPECTED (0xc000027b) when layout is re-entered, so start after this pass.
+            await Task.Yield();
             Image ??= await _media.Picture(Message, Attachment, (int)Math.Ceiling(DisplayWidth * Math.Max(1, scale)));
             if (Image is null && Attachment.Kind == AttachmentKind.Gif &&
                 await _media.LocalFile(Message, Attachment) is { } path && MediaService.IsVideoFile(path))
