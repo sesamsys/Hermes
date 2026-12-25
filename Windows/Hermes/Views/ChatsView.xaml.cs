@@ -259,6 +259,12 @@ public sealed partial class ChatsView : UserControl
 
     private void Compose_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        // The @mention list takes ↑/↓, Enter, Tab and Escape while it's open.
+        if (MentionKey(e))
+        {
+            e.Handled = true;
+            return;
+        }
         if (e.Key == VirtualKey.Escape && Store.HasBanner)
         {
             e.Handled = true;
@@ -300,6 +306,8 @@ public sealed partial class ChatsView : UserControl
         {
             return;
         }
+        var mentions = text.Length > 0 ? TagsFor(text) : [];
+        HideMentions();
         Compose.Text = "";
         Staged.Clear();
         StopTyping();
@@ -310,7 +318,7 @@ public sealed partial class ChatsView : UserControl
         }
         if (text.Length > 0)
         {
-            await Store.Send(text);
+            await Store.Send(text, mentions);
         }
     }
 
@@ -753,6 +761,8 @@ public sealed partial class ChatsView : UserControl
 
     private void Compose_TextChanged(object sender, TextChangedEventArgs e)
     {
+        TrackTags();
+        UpdateMentions();
         // Editing a sent message isn't typing a new one.
         if (Store.Editing is not null)
         {
@@ -1096,6 +1106,213 @@ public sealed partial class ChatsView : UserControl
         if (name.Length > 0 && name != chat.Name)
         {
             await Store.RenameGroup(chat, name);
+        }
+    }
+
+    // MARK: - Group members (MembersViewController on macOS)
+
+    /// <summary>
+    /// The group's members (you last). Clicking someone opens your chat with them; right-click:
+    /// Message, View Profile. Add Members… adds people from a search.
+    /// </summary>
+    private void Members_Click(object sender, RoutedEventArgs e)
+    {
+        if (Store.OpenChat is not { } chat)
+        {
+            return;
+        }
+        var members = Store.Members();
+        var flyout = new Flyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
+        var panel = new StackPanel { Width = 320, Spacing = 6 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = chat.Name,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        });
+        panel.Children.Add(new TextBlock
+        {
+            Text = members.Count == 1 ? "1 person" : $"{members.Count} people",
+            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+        });
+        var list = new ListView { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true, MaxHeight = 420 };
+        foreach (var person in members)
+        {
+            var you = Store.IsYou(person);
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Padding = new Thickness(0, 4, 0, 4), Tag = person };
+            row.Children.Add(new PersonPicture
+            {
+                Width = 32,
+                Height = 32,
+                DisplayName = person.Name,
+                ProfilePicture = Uri.TryCreate(person.AvatarUrl, UriKind.Absolute, out var picture)
+                    ? new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(picture) { DecodePixelWidth = 64 }
+                    : null,
+            });
+            row.Children.Add(new TextBlock
+            {
+                Text = you ? $"{person.Name} (you)" : person.Name,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            });
+            if (!you)
+            {
+                var menu = new MenuFlyout();
+                var message = new MenuFlyoutItem { Text = "Message", Icon = new FontIcon { Glyph = "\uE8BD" } };
+                message.Click += (_, _) =>
+                {
+                    flyout.Hide();
+                    _ = MessagePerson(person);
+                };
+                var profile = new MenuFlyoutItem { Text = "View Profile", Icon = new FontIcon { Glyph = "\uE77B" } };
+                profile.Click += (_, _) => _ = MediaService.OpenLink("https://www.facebook.com/" + Uri.EscapeDataString(person.Id));
+                menu.Items.Add(message);
+                menu.Items.Add(profile);
+                row.ContextFlyout = menu;
+                ToolTipService.SetToolTip(row, "Message " + person.Name);
+            }
+            list.Items.Add(row);
+        }
+        list.ItemClick += (_, args) =>
+        {
+            if (args.ClickedItem is FrameworkElement { Tag: Participant person } && !Store.IsYou(person))
+            {
+                flyout.Hide();
+                _ = MessagePerson(person);
+            }
+        };
+        panel.Children.Add(list);
+        var add = new Button { Content = "Add Members…", HorizontalAlignment = HorizontalAlignment.Stretch };
+        add.Click += (_, _) =>
+        {
+            flyout.Hide();
+            DispatcherQueue.TryEnqueue(() => _ = AddMembers());
+        };
+        panel.Children.Add(add);
+        flyout.Content = panel;
+        flyout.ShowAt(MembersButton);
+    }
+
+    /// <summary>Your 1:1 chat with them (created if there's none yet).</summary>
+    private async Task MessagePerson(Participant person)
+    {
+        if (await Store.OpenDirectChat(person.Id) is { } chat)
+        {
+            Show(chat);
+        }
+    }
+
+    /// <summary>Finds people (as New Chat does) and adds the chosen ones to the open group.</summary>
+    private async Task AddMembers()
+    {
+        if (Store.OpenChat is not { } group)
+        {
+            return;
+        }
+        var already = Store.Members().Select(m => m.Id).ToHashSet();
+        var chosen = new ObservableCollection<PersonItem>();
+        var searches = 0;
+        var box = new AutoSuggestBox
+        {
+            PlaceholderText = "Name",
+            QueryIcon = new SymbolIcon(Symbol.Find),
+            UpdateTextOnSelect = false,
+            ItemTemplate = (DataTemplate)Resources["PersonTemplate"],
+        };
+        var chips = new StackPanel { Spacing = 4 };
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = "Add Members",
+            PrimaryButtonText = "Add",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            IsPrimaryButtonEnabled = false,
+            Content = new StackPanel
+            {
+                Spacing = 8,
+                Width = 380,
+                Children =
+                {
+                    new TextBlock { Text = $"Find people to add to {group.Name}.", TextWrapping = TextWrapping.Wrap },
+                    box,
+                    chips,
+                },
+            },
+        };
+        void ShowChosen()
+        {
+            chips.Children.Clear();
+            foreach (var person in chosen)
+            {
+                var chip = new Grid { ColumnSpacing = 8 };
+                chip.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                chip.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                chip.Children.Add(new TextBlock { Text = person.Name, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+                var remove = new Button
+                {
+                    Content = new FontIcon { Glyph = "\uE711", FontSize = 10 },
+                    Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                    BorderThickness = new Thickness(0),
+                    Padding = new Thickness(6, 2, 6, 2),
+                };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(remove, "Remove " + person.Name);
+                remove.Click += (_, _) =>
+                {
+                    chosen.Remove(person);
+                    ShowChosen();
+                };
+                Grid.SetColumn(remove, 1);
+                chip.Children.Add(remove);
+                chips.Children.Add(chip);
+            }
+            dialog.IsPrimaryButtonEnabled = chosen.Count > 0;
+        }
+        box.TextChanged += async (sender, args) =>
+        {
+            if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput)
+            {
+                return;
+            }
+            var search = ++searches;
+            var query = sender.Text.Trim();
+            if (query.Length == 0)
+            {
+                sender.ItemsSource = null;
+                return;
+            }
+            await Task.Delay(300);
+            if (search != searches)
+            {
+                return;
+            }
+            var found = await Store.FindPeople(query, includeMessenger: true);
+            if (search == searches)
+            {
+                sender.ItemsSource = found.Where(p => !already.Contains(p.Id) && chosen.All(c => c.Id != p.Id))
+                    .Select(p => new PersonItem(p)).ToList();
+            }
+        };
+        // A click or Enter on someone (not moving through the list with the arrow keys) adds them.
+        box.QuerySubmitted += (sender, args) =>
+        {
+            if (args.ChosenSuggestion is not PersonItem person)
+            {
+                return;
+            }
+            if (chosen.All(c => c.Id != person.Id))
+            {
+                chosen.Add(person);
+                ShowChosen();
+            }
+            sender.Text = "";
+            sender.ItemsSource = null;
+        };
+        dialog.Opened += (_, _) => box.Focus(FocusState.Programmatic);
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary && chosen.Count > 0)
+        {
+            await Store.AddMembers(chosen.Select(p => p.Id).ToList());
         }
     }
 

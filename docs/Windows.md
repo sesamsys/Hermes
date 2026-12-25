@@ -124,6 +124,20 @@ What it does:
   opening it doesn't mark it read or send typing (the sender doesn't learn you looked). Accept
   (`requests.accept`) moves it to your chats and shows it there; Delete and Block ask first
   (Block also deletes the request).
+- **@mentions** in groups (`ChatsView.Mentions.cs`; ComposeView's mentions on macOS): "@" at
+  the start or after a space opens a list above the message field of who matches what's
+  typed (a name or one of its words starting with it, ignoring case and accents): @everyone
+  where the chat takes it, and people (not you) in unencrypted groups, as on macOS. ↑/↓,
+  Enter or Tab picks, Escape closes. The field is plain text, so the tags' places are kept
+  alongside it: after each change they move with the text, and a tag edited inside becomes
+  plain text. They're sent as `mentions` (UTF-16 offsets, as .NET strings count them). Tags
+  in messages show in bold (`Views/RichText.cs`). Not while editing a message (edits are
+  plain text), and a draft loses its tags while another message is being edited.
+- **Group members** (the people button by a group's name; `MembersViewController` on
+  macOS): the group's name and "N people", everyone by name and you last. Clicking someone
+  opens your chat with them (`threads.open`); right-click: Message, View Profile. Add
+  Members… finds people as New Chat does, collects them (× removes one), and adds them
+  (`threads.addParticipants`).
 - **A chat's menu** (right-click it in the list; `menuNeedsUpdate` on macOS): Open on Web
   (`threads.browserPath`, also for encrypted chats), Mark as Read / Unread (the core keeps
   "marked unread"; the open chat marked unread stays so until it's opened again), Mute /
@@ -191,8 +205,10 @@ GIF files animate in the chat (WinUI's `BitmapImage` plays them).
   a packaged app). Shown only while "Show badges on taskbar apps" is on in Windows settings.
 
 Not in it yet: playing GIFs that Messenger sends as MP4 videos in the chat itself (a play
-button; they play in the viewer), voice message playback in the chat, link previews' pictures, recent reactions in the menu, @mentions, group chats from New Chat,
-chat themes, read pictures, chats in their own windows, multiple accounts, logging out.
+button; they play in the viewer), voice message playback in the chat, link previews'
+pictures, recent reactions in the menu, polls, new group chats (New Chat with
+several people), chat themes, read pictures, calls, chats in their own windows, multiple
+accounts, logging out.
 
 ### Testing it
 
@@ -214,7 +230,7 @@ Useful lines: `opened chat … N messages`, `closed chat …` (only when you pic
 `edited …`, `unsent …`, `searched …: N found, M older pages fetched`, `marked … read|unread`,
 `muted|unmuted …`, `deleting|leaving|blocking|renaming … done|failed`,
 `searched all chats: N messages found`, `pinned|unpinned …`, `loaded … requests`,
-`accepting … done`.
+`accepting … done`, `adding N members to … done`, `sending N mentions in …`.
 
 Notifications need a message from someone else (your own don't notify); with the chat open
 and the window in front, none is shown. Windows' Focus / Do not disturb hides them too.
@@ -297,7 +313,8 @@ URL to open by hand). Firefox isn't supported yet (it registers hosts under
 
 | Part | Work |
 |---|---|
-| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Next: group members. |
+| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Still to port from the Mac: new group chats (New Chat with several people), polls, chat themes, read pictures, link previews' pictures, voice message playback in the chat, chats in their own windows, calls (opening the chat in the browser), multiple accounts, logging out. |
+| Live updates in regular chats (to check) | On 2026-12-24 the core received no live update (`LSInsertMessage`, or a message `LSUpsertMessage` outside history pages) for an unencrypted chat after 11:34, also not its own sent message coming back (the send was confirmed by `LSReplaceOptimsiticMessage`); encrypted chats got theirs. Either nothing was written there, or live sync for regular chats doesn't arrive on Windows. Test with a message sent to a regular chat while Hermes is open. |
 | Key storage | `device.json`, `e2ee.db` and the session rely on the profile folder's ACL. Consider an explicit owner-only ACL or DPAPI. |
 | Updates and installer | Sparkle → MSIX / Velopack / WinGet; the installer would also register the sign-in host. |
 | Firefox sign-in | A Firefox build of the extension and its host registration. |

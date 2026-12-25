@@ -52,6 +52,10 @@ public sealed class MessageItem : Observable
     public Visibility AttachmentsVisibility => Attachments.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     public string Text { get => _text; private set { if (Set(ref _text, value)) Changed(nameof(TextVisibility)); } }
+
+    /// <summary>The text in runs, tags bold (MessageFormatting on macOS); see <c>Views.RichText</c>.</summary>
+    public IReadOnlyList<TextSpan> TextSpans { get => _spans; private set => Set(ref _spans, value); }
+    private IReadOnlyList<TextSpan> _spans = [];
     /// <summary>A photo on its own has no text bubble.</summary>
     public Visibility TextVisibility => Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string Status { get => _status; private set { if (Set(ref _status, value)) Changed(nameof(StatusVisibility)); } }
@@ -87,6 +91,7 @@ public sealed class MessageItem : Observable
         Text = message.IsUnsent
             ? message.IsFromMe ? "You unsent a message" : "This message was unsent"
             : message.Text;
+        TextSpans = TextSpan.Split(Text, message.IsUnsent ? null : message.Mentions);
         UpdateAttachments(message);
         Status = message.Status switch
         {
@@ -108,6 +113,13 @@ public sealed class MessageItem : Observable
     public void MarkFailed()
     {
         Message.Status = "failed";
+        Update(Message);
+    }
+
+    /// <summary>Messenger accepted the send (the message itself hasn't come back yet).</summary>
+    public void MarkSent()
+    {
+        Message.Status = "sent";
         Update(Message);
     }
 

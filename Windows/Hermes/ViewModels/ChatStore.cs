@@ -36,6 +36,7 @@ public sealed class ChatStore : Observable
     private readonly HashSet<string> _loadingHistory = []; // thread IDs being fetched now
     private bool _previewsRequested; // the encrypted chats' previews, once per session
     private bool _restoring;
+    private readonly Dictionary<string, MessageItem> _confirmedEchoes = []; // message ID → its echo, confirmed before it came
     private ConversationItem? _historyWhenConnected; // opened before the connection was up
 
     public ChatStore(HermesCore core)
@@ -77,6 +78,7 @@ public sealed class ChatStore : Observable
             {
                 Changed(nameof(HasOpenChat));
                 Changed(nameof(OpenChatHasPins));
+                Changed(nameof(OpenChatIsGroup));
                 Changed(nameof(OpenChatIsRequest));
                 Changed(nameof(ShowCompose));
                 Changed(nameof(RequestInfo));
@@ -316,6 +318,7 @@ public sealed class ChatStore : Observable
             if (item == _open)
             {
                 Changed(nameof(OpenChatHasPins)); // Pinned or unpinned here or elsewhere.
+                Changed(nameof(OpenChatIsGroup));
                 Changed(nameof(OpenChatIsRequest));
                 Changed(nameof(ShowCompose));
                 Changed(nameof(RequestInfo));
@@ -962,6 +965,51 @@ public sealed class ChatStore : Observable
         }
     }
 
+    // MARK: - @mentions
+
+    /// <summary>
+    /// Who can be tagged in the open chat (updateMentionCandidates on macOS): only in groups;
+    /// @everyone where the chat takes it; people (not you) in unencrypted groups, by name.
+    /// </summary>
+    public List<MentionCandidate> MentionCandidates()
+    {
+        if (_open is not { Conversation.IsGroup: true } chat || OpenChatIsRequest)
+        {
+            return [];
+        }
+        var people = chat.Conversation.IsEncrypted ? [] : chat.Conversation.Participants
+            .Where(p => p.Id != Account?.Id && p.Name.Length > 0)
+            .OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(p => new MentionCandidate(p.Id, p.Name, p.AvatarUrl))
+            .ToList();
+        return chat.Conversation.SupportsEveryoneMention ? [MentionCandidate.Everyone(), .. people] : people;
+    }
+
+    // MARK: - Group members (MembersViewController on macOS)
+
+    /// <summary>The open chat is a group (not a request): the members button by its name shows.</summary>
+    public bool OpenChatIsGroup => _open?.Conversation.IsGroup == true && !OpenChatIsRequest;
+
+    /// <summary>The open group's members: everyone else by name, then you.</summary>
+    public List<Participant> Members() =>
+        (_open?.Conversation.Participants ?? [])
+            .OrderBy(p => p.Id == Account?.Id)
+            .ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+
+    public bool IsYou(Participant person) => person.Id == Account?.Id;
+
+    /// <summary>Adds people to the open group; its new members arrive with the chat's next update.</summary>
+    public Task<bool> AddMembers(IReadOnlyList<string> userIds)
+    {
+        if (_open is not { } chat || !OpenChatIsGroup || userIds.Count == 0)
+        {
+            return Task.FromResult(false);
+        }
+        return ChatAction("threads.addParticipants", new { threadID = chat.Id, userIDs = userIds },
+            $"adding {userIds.Count} members to {chat.Id}");
+    }
+
     // MARK: - Pinned messages
 
     /// <summary>The open chat has pinned messages: the pin button by its name shows.</summary>
@@ -1354,7 +1402,8 @@ public sealed class ChatStore : Observable
         }
     }
 
-    public async Task Send(string text)
+    /// <param name="mentions">Tags in the text (UTF-16 offsets into it), if any.</param>
+    public async Task Send(string text, IReadOnlyList<Mention>? mentions = null)
     {
         var item = _open;
         if (item is null || string.IsNullOrWhiteSpace(text))
@@ -1367,10 +1416,15 @@ public sealed class ChatStore : Observable
         {
             _core.Log($"Windows: replying to {replyTo} in {item.Id}");
         }
+        var tags = mentions is { Count: > 0 } ? mentions : null;
+        if (tags is not null)
+        {
+            _core.Log($"Windows: sending {tags.Count} mentions in {item.Id}");
+        }
         try
         {
             // The core shows it as pending at once (a "message" event), then resolves it.
-            await _core.Call("messages.send", new { threadID = item.Id, text, replyTo });
+            await _core.Call("messages.send", new { threadID = item.Id, text, replyTo, mentions = tags });
         }
         catch (CoreException e)
         {
@@ -1475,6 +1529,7 @@ public sealed class ChatStore : Observable
         HasMoreMessages = false;
         _typing.Clear();
         _typingGeneration.Clear();
+        _confirmedEchoes.Clear();
         TypingText = "";
         EmptyText = "";
     }
@@ -1534,8 +1589,10 @@ public sealed class ChatStore : Observable
         {
             return;
         }
-        if (message.PendingId is { Length: > 0 } pendingId && pendingId != message.Id &&
-            Messages.FirstOrDefault(m => m.Id == pendingId) is { } echo)
+        // The echo of a send Messenger confirmed (pendingResolved) before this message came.
+        var confirmedEcho = _confirmedEchoes.Remove(message.Id, out var known) && Messages.Contains(known) ? known : null;
+        if ((message.PendingId is { Length: > 0 } pendingId && pendingId != message.Id &&
+             Messages.FirstOrDefault(m => m.Id == pendingId) is { } byPendingId ? byPendingId : confirmedEcho) is { } echo)
         {
             // The echo's row becomes the message (its pictures stay; nothing flickers).
             echo.Confirm(message);
@@ -1578,10 +1635,17 @@ public sealed class ChatStore : Observable
         {
             echo.MarkFailed();
         }
-        else if (resolved.MessageId is { } id && Messages.Any(m => m.Id == id))
+        else if (resolved.MessageId is { Length: > 0 } id && Messages.Any(m => m.Id == id))
         {
             // The real message already arrived; drop the local echo.
             Messages.Remove(echo);
+        }
+        else if (resolved.MessageId is { Length: > 0 } accepted)
+        {
+            // Messenger has it: no longer "Sending…". The message itself may come later, maybe
+            // without the echo's ID; it takes over this row then (Insert).
+            echo.MarkSent();
+            _confirmedEchoes[accepted] = echo;
         }
     }
 

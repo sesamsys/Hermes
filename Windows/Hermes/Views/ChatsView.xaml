@@ -86,7 +86,7 @@
                               Visibility="{x:Bind AttachmentsVisibility, Mode=OneWay}" />
                 <Border Background="{ThemeResource OutgoingBubbleBrush}" CornerRadius="18" Padding="12,7" HorizontalAlignment="Right"
                         MaxWidth="520" ToolTipService.ToolTip="{x:Bind Time}" Visibility="{x:Bind TextVisibility, Mode=OneWay}">
-                    <TextBlock Text="{x:Bind Text, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" ContextFlyout="{x:Null}"
+                    <TextBlock local:RichText.Spans="{x:Bind TextSpans, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" ContextFlyout="{x:Null}"
                                Foreground="{ThemeResource OutgoingTextBrush}" />
                 </Border>
                 <TextBlock Text="{x:Bind Reactions, Mode=OneWay}" Visibility="{x:Bind ReactionsVisibility, Mode=OneWay}" HorizontalAlignment="Right"
@@ -112,7 +112,7 @@
                               Visibility="{x:Bind AttachmentsVisibility, Mode=OneWay}" />
                 <Border Background="{ThemeResource IncomingBubbleBrush}" CornerRadius="18" Padding="12,7" HorizontalAlignment="Left"
                         MaxWidth="520" ToolTipService.ToolTip="{x:Bind Time}" Visibility="{x:Bind TextVisibility, Mode=OneWay}">
-                    <TextBlock Text="{x:Bind Text, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" ContextFlyout="{x:Null}"
+                    <TextBlock local:RichText.Spans="{x:Bind TextSpans, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" ContextFlyout="{x:Null}"
                                Foreground="{ThemeResource IncomingTextBrush}" />
                 </Border>
                 <TextBlock Text="{x:Bind Reactions, Mode=OneWay}" Visibility="{x:Bind ReactionsVisibility, Mode=OneWay}" Margin="12,0,0,0"
@@ -308,6 +308,11 @@
                     <TextBlock Text="{x:Bind Store.OpenChat.Name, Mode=OneWay, FallbackValue=''}" VerticalAlignment="Center"
                                Style="{StaticResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                        <Button x:Name="MembersButton" Click="Members_Click" Background="Transparent" BorderThickness="0"
+                                ToolTipService.ToolTip="Members" AutomationProperties.Name="Members"
+                                Visibility="{x:Bind Store.OpenChatIsGroup, Mode=OneWay}">
+                            <FontIcon Glyph="&#xE716;" FontSize="16" />
+                        </Button>
                         <Button x:Name="PinnedButton" Click="Pinned_Click" Background="Transparent" BorderThickness="0"
                                 ToolTipService.ToolTip="Pinned Messages" AutomationProperties.Name="Pinned Messages"
                                 Visibility="{x:Bind Store.OpenChatHasPins, Mode=OneWay}">
@@ -416,6 +421,25 @@
                         <FontIcon Glyph="&#xE711;" FontSize="10" />
                     </Button>
                 </Grid>
+                <!-- @mentions: who matches the "@…" being typed (↑/↓, Enter or Tab, Esc). -->
+                <Border x:Name="MentionPanel" Visibility="Collapsed" CornerRadius="12" Padding="4"
+                        Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}" BorderThickness="1" MaxWidth="360" HorizontalAlignment="Left">
+                    <ListView x:Name="MentionList" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="Mention_Click" MaxHeight="220">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="vm:MentionCandidate">
+                                <StackPanel Orientation="Horizontal" Spacing="10" Padding="0,2">
+                                    <PersonPicture Width="28" Height="28" DisplayName="{x:Bind Name}" ProfilePicture="{x:Bind Avatar}" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{x:Bind Detail}" Visibility="{x:Bind DetailVisibility}"
+                                                   Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </Border>
                 <!-- Files added to the message, sent with it. -->
                 <ItemsControl x:Name="StagedList" ItemsSource="{x:Bind Staged}" Visibility="Collapsed">
                     <ItemsControl.ItemsPanel>

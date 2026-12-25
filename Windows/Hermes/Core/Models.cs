@@ -34,6 +34,8 @@ public sealed class Conversation
     [JsonPropertyName("lastActivity")] public long LastActivity { get; set; }
     [JsonPropertyName("unreadCount")] public int UnreadCount { get; set; }
     [JsonPropertyName("isGroup")] public bool IsGroup { get; set; }
+    /// <summary>The chat takes a thread-wide @everyone tag.</summary>
+    [JsonPropertyName("supportsEveryoneMention")] public bool SupportsEveryoneMention { get; set; }
     [JsonPropertyName("isEncrypted")] public bool IsEncrypted { get; set; }
     [JsonPropertyName("isMuted")] public bool IsMuted { get; set; }
     [JsonPropertyName("isMarketplace")] public bool IsMarketplace { get; set; }
@@ -140,6 +142,20 @@ public sealed class ChatMessage
     [JsonPropertyName("isPinned")] public bool IsPinned { get; set; }
     /// <summary>Earlier versions of an edited message (oldest first), as far as Hermes saw them.</summary>
     [JsonPropertyName("previousTexts")] public List<string>? PreviousTexts { get; set; }
+    /// <summary>People (or @everyone) tagged in the text.</summary>
+    [JsonPropertyName("mentions")] public List<Mention>? Mentions { get; set; }
+}
+
+/// <summary>
+/// A tag in a message's text ("@Anna"). Offset and Length count UTF-16 code units, as .NET
+/// strings do (and NSString on macOS).
+/// </summary>
+public sealed class Mention
+{
+    [JsonPropertyName("offset")] public int Offset { get; set; }
+    [JsonPropertyName("length")] public int Length { get; set; }
+    /// <summary>The person tagged; null for the whole chat (@everyone).</summary>
+    [JsonPropertyName("userID")] public string? UserId { get; set; }
 }
 
 public sealed class MessagesPage
