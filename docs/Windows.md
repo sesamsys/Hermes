@@ -109,6 +109,11 @@ What it does:
   around), so the simpler button. Log: `older messages in …: N more shown`.
   **Refresh** (the ↻ by the chat's name, Ctrl+R or F5; Conversation › Refresh on macOS)
   throws the chat's stored messages away and loads them again (`threads.resync`).
+- **The window** (`Core/WindowPlacement.cs`; the saved frame on macOS) opens where you left it,
+  at its size, maximized if it was (`%APPDATA%\Hermes\windows-window.json`), made to fit the
+  screen it's on, or centered if that screen is gone. The first time it's 1100 × 760 (scaled),
+  at most 90% of the screen's work area, centered. (Before, Windows placed it, and at 125% on a
+  1080p screen its bottom was off the screen.)
 - **Sending text:** Enter sends, Shift+Enter is a new line. "Sending…" until the core confirms,
   "Not delivered" if it fails.
 - **Encrypted chats:** a bar above the chat list (and a button in an empty encrypted chat)
