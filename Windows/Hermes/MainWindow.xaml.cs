@@ -43,6 +43,7 @@ public sealed partial class MainWindow : Window
         };
         StartCore();
         StartUpdates();
+        UiWatchdog.Start(DispatcherQueue, _core);
     }
 
     /// <summary>Message and reaction notifications; also handles clicks on them.</summary>

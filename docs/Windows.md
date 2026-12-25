@@ -352,6 +352,11 @@ Useful lines: `opened chat … N messages`, `closed chat …` (only when you pic
 `created group … with N people`, `created a poll with N options in …`, `voted in poll … for N
 options`, `added N choices to poll …`.
 
+`the window was busy for N ms (M s after launch)` (`Core/UiWatchdog.cs`): the UI thread didn't
+get to a tiny task for over 300 ms, so the window couldn't be moved, scrolled or typed in
+meanwhile (one line per stretch). If the window seems stuck and there's no such line, the UI
+thread was free: look outside Hermes (Windows, the machine's load).
+
 Lines with `"component":"lightspeed"` come from messagix's decoder, which logs to zerolog's
 global logger (pointed at `core.log` by `NewCore`). `Skipping dependency …` and `Unknown
 dependency in sp` name the stored procedures Meta sent that messagix doesn't decode.
