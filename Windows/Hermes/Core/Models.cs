@@ -93,11 +93,40 @@ public sealed class CallInfo
     [JsonPropertyName("durationText")] public string? DurationText { get; set; }
 }
 
-/// <summary>A poll (only what this app shows of it so far).</summary>
+/// <summary>A group chat's poll (apiPoll).</summary>
 public sealed class PollInfo
 {
     [JsonPropertyName("id")] public string Id { get; set; } = "";
     [JsonPropertyName("question")] public string? Question { get; set; }
+    /// <summary>
+    /// In the order they were added. The card only knows the first three until the votes are
+    /// synced; then <see cref="MoreCount"/> is how many more there are.
+    /// </summary>
+    [JsonPropertyName("options")] public List<PollOption>? Options { get; set; }
+    [JsonPropertyName("moreCount")] public int MoreCount { get; set; }
+    /// <summary>Messenger's own wording of the card's button ("Vote", "Change vote"), for when the votes aren't known here.</summary>
+    [JsonPropertyName("buttonTitle")] public string? ButtonTitle { get; set; }
+    /// <summary>The votes are known here (the options have IDs, counts and voters).</summary>
+    [JsonPropertyName("isComplete")] public bool IsComplete { get; set; }
+}
+
+public sealed class PollOption
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("text")] public string Text { get; set; } = "";
+    [JsonPropertyName("voteCount")] public int VoteCount { get; set; }
+    /// <summary>The share of the chat's members who voted for it.</summary>
+    [JsonPropertyName("percent")] public int Percent { get; set; }
+    [JsonPropertyName("voted")] public bool Voted { get; set; }
+    /// <summary>Who voted for it; the card may only have their pictures.</summary>
+    [JsonPropertyName("voters")] public List<Participant>? Voters { get; set; }
+}
+
+/// <summary>An option added while voting (apiNewPollOption), and whether you vote for it.</summary>
+public sealed class NewPollOption
+{
+    [JsonPropertyName("text")] public string Text { get; set; } = "";
+    [JsonPropertyName("voted")] public bool Voted { get; set; }
 }
 
 public sealed class LocationInfo

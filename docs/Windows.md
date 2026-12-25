@@ -157,6 +157,22 @@ What it does:
   empty, Enter (or Chat) goes ahead: one person opens the 1:1 chat (`threads.open`, created
   if needed), several start a group (`threads.createGroup`; new groups aren't end-to-end
   encrypted). Add Members uses the same picker (`PickPeople` in `ChatsView.xaml.cs`).
+- **Polls** (`ViewModels/PollItem.cs`, `Views/ChatsView.Polls.cs`; `PollViews.swift` on
+  macOS): under their system message ("… created a poll"), on the creator's side, an orange
+  row per option, wider the more votes it has, filled where you voted (a ring where not), with
+  its first three voters' pictures; hover for the count and names. A click votes or takes the
+  vote back (several allowed): it shows at once, `polls.vote` sends every option you vote for,
+  and Messenger's copy of the poll replaces it only after your votes are sent. Of a poll's
+  later changes ("… voted for …"), only the latest line shows. Add Choice and the **+**
+  button's Create Poll… (groups that aren't encrypted, not requests; `polls.create`) open a
+  dialog: the question, then choices, an empty "Choice N" under the last (10 at most, none the
+  same ignoring case; Messenger's limits of 200 and 140 characters). The Mac makes polls in the
+  message field instead. Opening such a group fetches its active polls once a session
+  (`threads.fetchExtras`, as on macOS). Until the votes are synced, a poll shows the card's
+  options without voting, with Messenger's button wording. An added option's row
+  (`LSAddPollOption`) doesn't always come live (seen with open write); when a newer card
+  counts more options than are stored (the three it lists plus "N more options"), the core
+  fetches the poll again (`poll_point_query`, `queryPoll` in `polls.go`; shared with macOS).
 - **Attachments** (`Core/MediaService.cs`, `ViewModels/AttachmentItem.cs`): photos, GIFs,
   stickers and video previews in the chat; files, voice messages, links, calls, polls and places
   as pills. Pictures come through `media.download` (which also decrypts encrypted chats' media
@@ -211,7 +227,7 @@ GIF files animate in the chat (WinUI's `BitmapImage` plays them).
 
 Not in it yet: playing GIFs that Messenger sends as MP4 videos in the chat itself (a play
 button; they play in the viewer), voice message playback in the chat, link previews'
-pictures, recent reactions in the menu, polls, chat themes, read pictures, calls, chats in
+pictures, recent reactions in the menu, the poll animations, chat themes, read pictures, calls, chats in
 their own windows, multiple accounts, logging out.
 
 ### Testing it
@@ -243,7 +259,8 @@ Useful lines: `opened chat … N messages`, `closed chat …` (only when you pic
 `muted|unmuted …`, `deleting|leaving|blocking|renaming … done|failed`,
 `searched all chats: N messages found`, `pinned|unpinned …`, `loaded … requests`,
 `accepting … done`, `adding N members to … done`, `sending N mentions in …`,
-`created group … with N people`.
+`created group … with N people`, `created a poll with N options in …`, `voted in poll … for N
+options`, `added N choices to poll …`.
 
 Lines with `"component":"lightspeed"` come from messagix's decoder, which logs to zerolog's
 global logger (pointed at `core.log` by `NewCore`). `Skipping dependency …` and `Unknown
@@ -331,7 +348,7 @@ URL to open by hand). Firefox isn't supported yet (it registers hosts under
 
 | Part | Work |
 |---|---|
-| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Still to port from the Mac: polls, chat themes, read pictures, link previews' pictures, voice message playback in the chat, chats in their own windows, calls (opening the chat in the browser), multiple accounts, logging out. |
+| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Still to port from the Mac: chat themes, read pictures, link previews' pictures, voice message playback in the chat, chats in their own windows, calls (opening the chat in the browser), multiple accounts, logging out. |
 | Live updates in regular chats (delayed) | Meta turned on "open write" (gkx 9575) for most accounts on 2026-12-22. New messages in some unencrypted chats then come only as a database 1 transaction that bumps the sequence ID (`LSUpsertSequenceId`, with `LSDisableSyncForSyncGroup` for group 10), and the message itself arrived only at the next reconnect. This isn't Windows-specific: `main` has the same mautrix-meta. mautrix-meta from 2026-12-23 resnapshots the mailbox after such a bump (upstream #764, #814, #847), and LibHermes now uses it. `Configs successfully setup!` logs `messenger_open_write`. Such messages now arrive 3 to 33 s late: messagix waits 3 s after the bump and resnapshots at most every 30 s. Tested on 2026-12-25: a message sent at 08:27:03 arrived at 08:27:35. The web client reads these chats live from database 237 ("open ignition"); upstream #859 (still open) adds that. |
 | Key storage | `device.json`, `e2ee.db` and the session rely on the profile folder's ACL. Consider an explicit owner-only ACL or DPAPI. |
 | Updates and installer | Sparkle → MSIX / Velopack / WinGet; the installer would also register the sign-in host. |

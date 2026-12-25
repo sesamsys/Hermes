@@ -703,6 +703,7 @@ public sealed class ChatStore : Observable
         _history = null;
         _historyWhenConnected = null;
         _previewsRequested = false;
+        _fetchedExtras.Clear();
         _historyMore.Clear();
         HistoryNeedsPin = false;
         ConversationsChanged?.Invoke();
@@ -746,6 +747,12 @@ public sealed class ChatStore : Observable
                       $"{page.Messages.Count} messages, {Messages.Count} shown, more: {page.HasMore}");
             UpdateEmptyText();
             MarkOpenChatRead();
+            // A group's active polls aren't in history pages: once per chat per session, after
+            // its messages, so a poll can join its message. They arrive as later events.
+            if (item.Conversation.IsGroup && !item.Conversation.IsEncrypted && _fetchedExtras.Add(item.Id))
+            {
+                _core.Post("threads.fetchExtras", new { threadID = item.Id });
+            }
         }
         catch (CoreException e)
         {
@@ -1032,6 +1039,85 @@ public sealed class ChatStore : Observable
         }
         return ChatAction("threads.addParticipants", new { threadID = chat.Id, userIDs = userIds },
             $"adding {userIds.Count} members to {chat.Id}");
+    }
+
+    // MARK: - Polls (PollViews on macOS)
+
+    /// <summary>Chats this session has asked for their active polls (threads.fetchExtras).</summary>
+    private readonly HashSet<string> _fetchedExtras = [];
+
+    /// <summary>Polls can be made in group chats that aren't encrypted, like on Messenger's web app.</summary>
+    public bool CanCreatePoll => _open?.Conversation is { IsGroup: true, IsEncrypted: false } && !OpenChatIsRequest;
+
+    /// <summary>You, as the chat's members have you (with your picture), to show among a poll option's voters.</summary>
+    private Participant? Me => Account is not { } account ? null :
+        _open?.Conversation.Participants.FirstOrDefault(p => p.Id == account.Id) ??
+        new Participant { Id = account.Id, Name = account.Name, AvatarUrl = account.AvatarUrl };
+
+    /// <summary>Starts a poll in the open chat; it arrives as a message ("… created a poll").</summary>
+    public async Task<bool> CreatePoll(string question, IReadOnlyList<string> options)
+    {
+        if (_open is not { } chat || !CanCreatePoll)
+        {
+            return false;
+        }
+        try
+        {
+            await _core.Call("polls.create", new { threadID = chat.Id, text = question, options });
+            _core.Log($"Windows: created a poll with {options.Count} options in {chat.Id}");
+            return true;
+        }
+        catch (CoreException e)
+        {
+            _core.Log($"Windows: creating a poll in {chat.Id} failed: {e.Message}");
+            Error = "The poll couldn't be created: " + e.Message;
+            return false;
+        }
+    }
+
+    /// <summary>Your click on an option: it shows at once, then every option you vote for is sent (the last click wins).</summary>
+    public async Task VotePoll(PollItem poll, PollOptionItem option)
+    {
+        if (_open is not { } chat || poll.Toggle(option, Me) is not { } selected)
+        {
+            return;
+        }
+        try
+        {
+            await _core.Call("polls.vote", new { threadID = chat.Id, pollID = poll.Id, selected, added = Array.Empty<NewPollOption>() });
+            _core.Log($"Windows: voted in poll {poll.Id} for {selected.Count} options");
+        }
+        catch (CoreException e)
+        {
+            _core.Log($"Windows: voting in poll {poll.Id} failed: {e.Message}");
+            Error = "Your vote couldn't be sent: " + e.Message;
+        }
+        finally
+        {
+            poll.VoteFinished();
+        }
+    }
+
+    /// <summary>Adds choices to a poll (your votes stay as they are).</summary>
+    public async Task<bool> AddPollChoices(PollItem poll, IReadOnlyList<string> choices)
+    {
+        if (_open is not { } chat || choices.Count == 0)
+        {
+            return false;
+        }
+        try
+        {
+            var added = choices.Select(c => new NewPollOption { Text = c, Voted = false }).ToList();
+            await _core.Call("polls.vote", new { threadID = chat.Id, pollID = poll.Id, selected = poll.Selected, added });
+            _core.Log($"Windows: added {choices.Count} choices to poll {poll.Id}");
+            return true;
+        }
+        catch (CoreException e)
+        {
+            _core.Log($"Windows: adding choices to poll {poll.Id} failed: {e.Message}");
+            Error = "The choices couldn't be added: " + e.Message;
+            return false;
+        }
     }
 
     // MARK: - Pinned messages
@@ -1642,8 +1728,24 @@ public sealed class ChatStore : Observable
         {
             index--;
         }
-        Messages.Insert(index, new MessageItem(message, SenderName(message), Media, NameOf));
+        var item = new MessageItem(message, SenderName(message), Media, NameOf);
+        Messages.Insert(index, item);
+        if (item.PollChangeId is { } pollId)
+        {
+            ShowLatestPollChange(pollId);
+        }
         EmptyText = "";
+    }
+
+    /// <summary>Of a poll's changes ("… voted for …"), only the latest shows, like on Messenger's web app.</summary>
+    private void ShowLatestPollChange(string pollId)
+    {
+        var changes = Messages.Where(m => m.PollChangeId == pollId).ToList();
+        var latest = changes.MaxBy(m => m.Timestamp);
+        foreach (var change in changes)
+        {
+            change.RowVisibility = change == latest ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+        }
     }
 
     private void Resolve(PendingResolvedEvent resolved)

@@ -344,7 +344,26 @@ public sealed partial class ChatsView : UserControl
         }
     }
 
-    private async void Attach_Click(object sender, RoutedEventArgs e)
+    /// <summary>
+    /// The + button: Attach Files… and, where polls can be made (groups that aren't encrypted),
+    /// Create Poll… (ComposeView's + menu on macOS). Elsewhere it attaches files at once.
+    /// </summary>
+    private void Plus_Click(object sender, RoutedEventArgs e)
+    {
+        if (!Store.CanCreatePoll)
+        {
+            AttachFiles();
+            return;
+        }
+        var attach = new MenuFlyoutItem { Text = "Attach Files…", Icon = new FontIcon { Glyph = "\uE723" } };
+        attach.Click += (_, _) => AttachFiles();
+        var poll = new MenuFlyoutItem { Text = "Create Poll…", Icon = new FontIcon { Glyph = "\uE9D2" } };
+        poll.Click += (_, _) => _ = CreatePoll();
+        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.TopEdgeAlignedLeft, Items = { attach, poll } };
+        menu.ShowAt((FrameworkElement)sender);
+    }
+
+    private async void AttachFiles()
     {
         var picker = new Windows.Storage.Pickers.FileOpenPicker
         {

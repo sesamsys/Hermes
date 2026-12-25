@@ -79,6 +79,25 @@ public sealed class MessageItem : Observable
     public string Reply { get => _reply; private set { if (Set(ref _reply, value)) Changed(nameof(ReplyVisibility)); } }
     public Visibility ReplyVisibility => Reply.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
+    /// <summary>The poll under "… created a poll" (only that message has its options).</summary>
+    public PollItem? Poll { get => _poll; private set { if (Set(ref _poll, value)) Changed(nameof(PollVisibility)); } }
+    private PollItem? _poll;
+    public Visibility PollVisibility => Poll is null ? Visibility.Collapsed : Visibility.Visible;
+    /// <summary>A poll is on its creator's side.</summary>
+    public HorizontalAlignment PollAlignment => IsFromMe ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+    public Thickness PollMargin => IsFromMe ? new Thickness(96, 2, 16, 6) : new Thickness(16, 2, 96, 6);
+    /// <summary>The poll's question is in a bubble of its creator's side's color.</summary>
+    public Visibility MineVisibility => IsFromMe ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility TheirsVisibility => IsFromMe ? Visibility.Collapsed : Visibility.Visible;
+
+    /// <summary>The poll a change ("… voted for …") is about; null for other messages.</summary>
+    public string? PollChangeId => Message.IsSystem && Message.Attachments.FirstOrDefault(a => a.Poll is not null)?.Poll is
+        { Options: null or { Count: 0 } } poll ? poll.Id : null;
+
+    /// <summary>Of a poll's changes, only the latest shows, like on Messenger's web app (ChatStore sets it).</summary>
+    public Visibility RowVisibility { get => _rowVisibility; set => Set(ref _rowVisibility, value); }
+    private Visibility _rowVisibility = Visibility.Visible;
+
     public void Update(ChatMessage message)
     {
         // Go writes empty lists as null.
@@ -107,6 +126,21 @@ public sealed class MessageItem : Observable
         Reactions = string.Join(" ", groups.Select(g => g.Count() > 1 ? $"{g.Key} {g.Count()}" : g.Key));
         ReactionsDetail = string.Join("\n", groups.Select(g => $"{g.Key} {string.Join(", ", g.Select(r => _nameOf(r.SenderId)))}"));
         Reply = message.ReplyTo is { Text.Length: > 0 } reply ? reply.Text.ReplaceLineEndings(" ") : "";
+        if (message.IsSystem && message.Attachments.FirstOrDefault(a => a.Poll?.Options is { Count: > 0 })?.Poll is { } poll)
+        {
+            if (Poll?.Id == poll.Id)
+            {
+                Poll.Update(poll);
+            }
+            else
+            {
+                Poll = new PollItem(poll);
+            }
+        }
+        else
+        {
+            Poll = null;
+        }
         Changed(nameof(CanAct));
     }
 

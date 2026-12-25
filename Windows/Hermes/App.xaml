@@ -25,12 +25,17 @@
                     <SolidColorBrush x:Key="OutgoingTextBrush" Color="#FFFFFFFF" />
                     <SolidColorBrush x:Key="IncomingBubbleBrush" Color="#FFE9E9EB" />
                     <SolidColorBrush x:Key="IncomingTextBrush" Color="#FF000000" />
+                    <!-- Polls, like Messages' orange (PollColors on macOS); unvoted options faint. -->
+                    <SolidColorBrush x:Key="PollAccentBrush" Color="#FFFF9500" />
+                    <SolidColorBrush x:Key="PollUnvotedBrush" Color="#2EFF9500" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Dark">
                     <SolidColorBrush x:Key="OutgoingBubbleBrush" Color="#FF0A84FF" />
                     <SolidColorBrush x:Key="OutgoingTextBrush" Color="#FFFFFFFF" />
                     <SolidColorBrush x:Key="IncomingBubbleBrush" Color="#FF3B3B3D" />
                     <SolidColorBrush x:Key="IncomingTextBrush" Color="#FFFFFFFF" />
+                    <SolidColorBrush x:Key="PollAccentBrush" Color="#FFFF9F0A" />
+                    <SolidColorBrush x:Key="PollUnvotedBrush" Color="#52FF9F0A" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>
