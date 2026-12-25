@@ -232,6 +232,11 @@ Useful lines: `opened chat … N messages`, `closed chat …` (only when you pic
 `searched all chats: N messages found`, `pinned|unpinned …`, `loaded … requests`,
 `accepting … done`, `adding N members to … done`, `sending N mentions in …`.
 
+Lines with `"component":"lightspeed"` come from messagix's decoder, which logs to zerolog's
+global logger (pointed at `core.log` by `NewCore`). `Skipping dependency …` and `Unknown
+dependency in sp` name the stored procedures Meta sent that messagix doesn't decode.
+`Meta disabled sync for sync group` names the group.
+
 Notifications need a message from someone else (your own don't notify); with the chat open
 and the window in front, none is shown. Windows' Focus / Do not disturb hides them too.
 
@@ -314,7 +319,7 @@ URL to open by hand). Firefox isn't supported yet (it registers hosts under
 | Part | Work |
 |---|---|
 | The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Still to port from the Mac: new group chats (New Chat with several people), polls, chat themes, read pictures, link previews' pictures, voice message playback in the chat, chats in their own windows, calls (opening the chat in the browser), multiple accounts, logging out. |
-| Live updates in regular chats (to check) | On 2026-12-24 the core received no live update (`LSInsertMessage`, or a message `LSUpsertMessage` outside history pages) for an unencrypted chat after 11:34, also not its own sent message coming back (the send was confirmed by `LSReplaceOptimsiticMessage`); encrypted chats got theirs. Either nothing was written there, or live sync for regular chats doesn't arrive on Windows. Test with a message sent to a regular chat while Hermes is open. |
+| Live updates in regular chats (delayed) | Meta turned on "open write" (gkx 9575) for most accounts on 2026-12-22. New messages in some unencrypted chats then come only as a database 1 transaction that bumps the sequence ID (`LSUpsertSequenceId`, with `LSDisableSyncForSyncGroup` for group 10), and the message itself arrived only at the next reconnect. This isn't Windows-specific: `main` has the same mautrix-meta. mautrix-meta from 2026-12-23 resnapshots the mailbox after such a bump (upstream #764, #814, #847), and LibHermes now uses it. `Configs successfully setup!` logs `messenger_open_write`. Such messages now arrive 3 to 33 s late: messagix waits 3 s after the bump and resnapshots at most every 30 s. Tested on 2026-12-25: a message sent at 08:27:03 arrived at 08:27:35. The web client reads these chats live from database 237 ("open ignition"); upstream #859 (still open) adds that. |
 | Key storage | `device.json`, `e2ee.db` and the session rely on the profile folder's ACL. Consider an explicit owner-only ACL or DPAPI. |
 | Updates and installer | Sparkle → MSIX / Velopack / WinGet; the installer would also register the sign-in host. |
 | Firefox sign-in | A Firefox build of the extension and its host registration. |
