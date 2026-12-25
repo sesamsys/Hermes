@@ -56,8 +56,27 @@ public sealed class MessageItem : Observable
     /// <summary>The text in runs, tags bold (MessageFormatting on macOS); see <c>Views.RichText</c>.</summary>
     public IReadOnlyList<TextSpan> TextSpans { get => _spans; private set => Set(ref _spans, value); }
     private IReadOnlyList<TextSpan> _spans = [];
-    /// <summary>A photo on its own has no text bubble.</summary>
-    public Visibility TextVisibility => Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>A photo on its own has no text bubble, nor a link that has its preview.</summary>
+    public Visibility TextVisibility =>
+        Text.Length > 0 && !(LinkPreview is not null && LinkPreviews.IsOnlyLink(Text)) ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>The preview of the message's link, under its text (LinkCardView on macOS).</summary>
+    public LinkPreviewItem? LinkPreview
+    {
+        get => _linkPreview;
+        private set
+        {
+            if (Set(ref _linkPreview, value))
+            {
+                Changed(nameof(LinkPreviewVisibility));
+                Changed(nameof(TextVisibility));
+            }
+        }
+    }
+    private LinkPreviewItem? _linkPreview;
+    public Visibility LinkPreviewVisibility => LinkPreview is null ? Visibility.Collapsed : Visibility.Visible;
+    /// <summary>The preview links to Maps: it shows the place, so the location pill doesn't.</summary>
+    private bool _previewCoversLocation;
     public string Status { get => _status; private set { if (Set(ref _status, value)) Changed(nameof(StatusVisibility)); } }
 
     /// <summary>"Edited"'s tooltip: the earlier versions, newest first (null when there are none).</summary>
@@ -148,6 +167,17 @@ public sealed class MessageItem : Observable
             ? message.IsFromMe ? "You unsent a message" : "This message was unsent"
             : message.Text;
         TextSpans = TextSpan.Split(Text, message.IsUnsent ? null : message.Mentions);
+        var source = message.IsUnsent || message.IsSystem ? null : LinkPreviews.SourceFor(message.Text, message.Attachments);
+        if (source is null)
+        {
+            LinkPreview = null;
+        }
+        else if (LinkPreview?.Previews(source) != true)
+        {
+            LinkPreview = new LinkPreviewItem(source);
+        }
+        _previewCoversLocation = LinkPreviews.CoversLocation(source);
+        Changed(nameof(TextVisibility));
         UpdateAttachments(message);
         Status = message.Status switch
         {
@@ -236,8 +266,13 @@ public sealed class MessageItem : Observable
         Changed(nameof(AttachmentsVisibility));
     }
 
-    /// <summary>A bare link that's already in the text needs no card of its own.</summary>
-    private static bool Shows(ChatMessage message, Attachment attachment) =>
+    /// <summary>
+    /// Links show as the message's preview, not pills (and a place the preview shows, too); a
+    /// bare link that's already in the text needs no card of its own.
+    /// </summary>
+    private bool Shows(ChatMessage message, Attachment attachment) =>
+        !(attachment.Kind == AttachmentKind.Link && LinkPreview is not null) &&
+        !(attachment.Kind == AttachmentKind.Location && _previewCoversLocation) &&
         !(attachment.Kind == AttachmentKind.Link && string.IsNullOrEmpty(attachment.Title) &&
           attachment.Url is { Length: > 0 } url && message.Text.Contains(url, StringComparison.Ordinal));
 }

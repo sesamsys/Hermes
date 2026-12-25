@@ -192,8 +192,25 @@ What it does:
   counts more options than are stored (the three it lists plus "N more options"), the core
   fetches the poll again (`poll_point_query`, `queryPoll` in `polls.go`; shared with macOS).
 - **Attachments** (`Core/MediaService.cs`, `ViewModels/AttachmentItem.cs`): photos, GIFs,
-  stickers and video previews in the chat; files, voice messages, links, calls, polls and places
-  as pills. Pictures come through `media.download` (which also decrypts encrypted chats' media
+  stickers and video previews in the chat; files, voice messages, calls, polls and places
+  as pills.
+  - **Link previews** (`Core/LinkPreviews.cs`, `ViewModels/LinkPreviewItem.cs`;
+    `LinkPreviews.swift` and `LinkCardView` on macOS): a card under the message's text with
+    the picture (tall ones cropped), title, a second line and the site; a click opens the link.
+    A message that's only the link shows just the card, and the card replaces link pills (and a
+    place's pill when it links to Maps). The first web link in the text is previewed; Facebook
+    and Instagram links (whose pages need a login) and cards without a link use Messenger's
+    card. Web pages are read for their Open Graph tags (`og:title`, `og:image`; macOS asks
+    Apple's LinkPresentation), once, when the card is first shown, and kept in
+    `%APPDATA%\Hermes\linkpreviews` (a hash of the link: `.json` and the picture). So Hermes
+    fetches pages that others sent, as Messages and the Mac app do; the fetch takes http and
+    https only, never connects to this PC or a private network (checked on the address it
+    connects to, for every redirect), reads at most 512 KB of the page (up to `</head>`) and
+    5 MB of picture, and gives up after 15 s; a failure is a plain card until the next launch.
+  - **Links in the text** are clickable too, underlined (`TextSpan.Link`, a `Hyperlink` in
+    `RichText`; http, https and "www." links, `LinkPreviews.LinksIn`): in the text's color on
+    your bubbles and themed incoming ones, the system's link color on plain incoming ones, as
+    on macOS. Hovering shows the address. Pictures come through `media.download` (which also decrypts encrypted chats' media
   into `media\`), at most four at a time, and are kept in memory (the last 300).
   - A click on a photo, GIF, sticker or video opens the **viewer** (`Views/MediaViewer.xaml`,
     `MediaViewer.swift`): over the whole window, the chat's small copy at once and the full one
@@ -244,8 +261,8 @@ GIF files animate in the chat (WinUI's `BitmapImage` plays them).
   a packaged app). Shown only while "Show badges on taskbar apps" is on in Windows settings.
 
 Not in it yet: playing GIFs that Messenger sends as MP4 videos in the chat itself (a play
-button; they play in the viewer), voice message playback in the chat, link previews'
-pictures, recent reactions in the menu, the poll animations, the chat's quick reaction button (in the theme's color on macOS), read pictures flying to their new message, calls, chats in
+button; they play in the viewer), voice message playback in the chat, a preview card for a
+link being typed (macOS shows one in the message field), recent reactions in the menu, the poll animations, the chat's quick reaction button (in the theme's color on macOS), read pictures flying to their new message, calls, chats in
 their own windows, multiple accounts, logging out.
 
 ### Testing it
@@ -366,7 +383,7 @@ URL to open by hand). Firefox isn't supported yet (it registers hosts under
 
 | Part | Work |
 |---|---|
-| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Still to port from the Mac: link previews' pictures, voice message playback in the chat, chats in their own windows, calls (opening the chat in the browser), multiple accounts, logging out. |
+| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Still to port from the Mac: voice message playback in the chat, chats in their own windows, calls (opening the chat in the browser), multiple accounts, logging out. |
 | Live updates in regular chats (delayed) | Meta turned on "open write" (gkx 9575) for most accounts on 2026-12-22. New messages in some unencrypted chats then come only as a database 1 transaction that bumps the sequence ID (`LSUpsertSequenceId`, with `LSDisableSyncForSyncGroup` for group 10), and the message itself arrived only at the next reconnect. This isn't Windows-specific: `main` has the same mautrix-meta. mautrix-meta from 2026-12-23 resnapshots the mailbox after such a bump (upstream #764, #814, #847), and LibHermes now uses it. `Configs successfully setup!` logs `messenger_open_write`. Such messages now arrive 3 to 33 s late: messagix waits 3 s after the bump and resnapshots at most every 30 s. Tested on 2026-12-25: a message sent at 08:27:03 arrived at 08:27:35. The web client reads these chats live from database 237 ("open ignition"); upstream #859 (still open) adds that. |
 | Key storage | `device.json`, `e2ee.db` and the session rely on the profile folder's ACL. Consider an explicit owner-only ACL or DPAPI. |
 | Updates and installer | Sparkle → MSIX / Velopack / WinGet; the installer would also register the sign-in host. |

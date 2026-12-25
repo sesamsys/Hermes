@@ -30,6 +30,8 @@ public static class ChatTheme
     public static IReadOnlyList<Color> Incoming { get; private set; } = [IncomingLight];
     public static Color OutgoingText { get; private set; } = Colors.White;
     public static Color IncomingText { get; private set; } = Colors.Black;
+    /// <summary>The theme colors incoming bubbles (else they're the plain gray).</summary>
+    public static bool HasIncomingColors { get; private set; }
     /// <summary>The background for this appearance; null for themes without one.</summary>
     public static ChatThemeVariant? Background { get; private set; }
     public static string? ThreadId { get; private set; }
@@ -47,6 +49,7 @@ public static class ChatTheme
         var incoming = Parse(variant?.IncomingColors);
         Outgoing = outgoing;
         Incoming = incoming.Count > 0 ? incoming : [dark ? IncomingDark : IncomingLight];
+        HasIncomingColors = incoming.Count > 0;
         OutgoingText = ContrastingText(Outgoing);
         IncomingText = variant?.IncomingTextColor is { } text && Hex(text) is { } textColor ? textColor
             : incoming.Count > 0 ? ContrastingText(incoming)
@@ -104,6 +107,27 @@ public static class ThemeBubble
     public static void SetSide(DependencyObject element, string? value) => element.SetValue(SideProperty, value);
 
     private static readonly ConditionalWeakTable<Border, Painter> Painters = new();
+
+    /// <summary>
+    /// Links in a bubble's text: the text's color on your bubbles and on themed incoming ones
+    /// (some themes have light or dark bubbles), the system's link color on plain incoming ones.
+    /// </summary>
+    public static void ColorLinks(TextBlock text)
+    {
+        var side = text.Parent is Border border ? GetSide(border) : null;
+        var matchText = side == "Outgoing" || (side == "Incoming" && ChatTheme.HasIncomingColors);
+        foreach (var link in text.Inlines.OfType<Microsoft.UI.Xaml.Documents.Hyperlink>())
+        {
+            if (matchText)
+            {
+                link.Foreground = text.Foreground;
+            }
+            else
+            {
+                link.ClearValue(Microsoft.UI.Xaml.Documents.TextElement.ForegroundProperty);
+            }
+        }
+    }
 
     private static void SideChanged(DependencyObject element, DependencyPropertyChangedEventArgs args)
     {
@@ -177,6 +201,7 @@ public static class ThemeBubble
             if (_border.Child is TextBlock text)
             {
                 text.Foreground = new SolidColorBrush(outgoing ? ChatTheme.OutgoingText : ChatTheme.IncomingText);
+                ColorLinks(text);
             }
         }
 

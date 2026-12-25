@@ -96,6 +96,28 @@
             </StackPanel>
         </DataTemplate>
 
+        <!-- A link's preview (LinkCardView on macOS): its picture (tall ones cropped), title, a
+             second line and the site; a click opens the link. -->
+        <DataTemplate x:Key="LinkPreviewTemplate" x:DataType="vm:LinkPreviewItem">
+            <Border Width="300" CornerRadius="16" Background="{ThemeResource IncomingBubbleBrush}"
+                    Tapped="LinkCard_Tapped" DataContextChanged="LinkCard_DataContextChanged"
+                    AutomationProperties.Name="{x:Bind Title, Mode=OneWay}">
+                <StackPanel>
+                    <Image Source="{x:Bind Image, Mode=OneWay}" Height="{x:Bind PictureHeight, Mode=OneWay}" Stretch="UniformToFill"
+                           Visibility="{x:Bind PictureVisibility, Mode=OneWay}" />
+                    <StackPanel Padding="12,8,12,9" Spacing="2">
+                        <TextBlock Text="{x:Bind Title, Mode=OneWay}" FontSize="13" FontWeight="SemiBold" MaxLines="3"
+                                   TextWrapping="Wrap" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource IncomingTextBrush}" />
+                        <TextBlock Text="{x:Bind Subtitle, Mode=OneWay}" Visibility="{x:Bind SubtitleVisibility, Mode=OneWay}" FontSize="12"
+                                   MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="{x:Bind Site, Mode=OneWay}" Visibility="{x:Bind SiteVisibility, Mode=OneWay}" FontSize="11"
+                                   TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+
         <DataTemplate x:Key="OutgoingTemplate" x:DataType="vm:MessageItem">
             <StackPanel HorizontalAlignment="Right" Margin="96,2,16,2" Spacing="2" Background="Transparent"
                         ContextRequested="Message_ContextRequested" DoubleTapped="Message_DoubleTapped">
@@ -112,6 +134,8 @@
                         MaxWidth="520" ToolTipService.ToolTip="{x:Bind Time}" Visibility="{x:Bind TextVisibility, Mode=OneWay}">
                     <TextBlock local:RichText.Spans="{x:Bind TextSpans, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" ContextFlyout="{x:Null}" />
                 </Border>
+                <ContentControl Content="{x:Bind LinkPreview, Mode=OneWay}" ContentTemplate="{StaticResource LinkPreviewTemplate}"
+                                Visibility="{x:Bind LinkPreviewVisibility, Mode=OneWay}" HorizontalAlignment="Right" IsTabStop="False" />
                 <TextBlock Text="{x:Bind Reactions, Mode=OneWay}" Visibility="{x:Bind ReactionsVisibility, Mode=OneWay}" HorizontalAlignment="Right"
                            ToolTipService.ToolTip="{x:Bind ReactionsDetail, Mode=OneWay}" />
                 <TextBlock Text="{x:Bind Status, Mode=OneWay}" Visibility="{x:Bind StatusVisibility, Mode=OneWay}" HorizontalAlignment="Right"
@@ -147,6 +171,8 @@
                         MaxWidth="520" ToolTipService.ToolTip="{x:Bind Time}" Visibility="{x:Bind TextVisibility, Mode=OneWay}">
                     <TextBlock local:RichText.Spans="{x:Bind TextSpans, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" ContextFlyout="{x:Null}" />
                 </Border>
+                <ContentControl Content="{x:Bind LinkPreview, Mode=OneWay}" ContentTemplate="{StaticResource LinkPreviewTemplate}"
+                                Visibility="{x:Bind LinkPreviewVisibility, Mode=OneWay}" HorizontalAlignment="Left" IsTabStop="False" />
                 <TextBlock Text="{x:Bind Reactions, Mode=OneWay}" Visibility="{x:Bind ReactionsVisibility, Mode=OneWay}" Margin="12,0,0,0"
                            ToolTipService.ToolTip="{x:Bind ReactionsDetail, Mode=OneWay}" />
                 <TextBlock Text="{x:Bind Status, Mode=OneWay}" Visibility="{x:Bind StatusVisibility, Mode=OneWay}" Margin="12,0,0,0"

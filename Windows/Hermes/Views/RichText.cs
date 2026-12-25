@@ -36,7 +36,20 @@ public static class RichText
             {
                 run.FontWeight = FontWeights.SemiBold;
             }
-            block.Inlines.Add(run);
+            if (span.Link is { } url)
+            {
+                // Underlined; its color follows the bubble (ThemeBubble.ColorLinks).
+                var link = new Hyperlink { UnderlineStyle = UnderlineStyle.Single };
+                Microsoft.UI.Xaml.Controls.ToolTipService.SetToolTip(link, url.AbsoluteUri);
+                link.Inlines.Add(run);
+                link.Click += async (_, _) => await Hermes.Core.MediaService.OpenLink(url.AbsoluteUri);
+                block.Inlines.Add(link);
+            }
+            else
+            {
+                block.Inlines.Add(run);
+            }
         }
+        ThemeBubble.ColorLinks(block);
     }
 }

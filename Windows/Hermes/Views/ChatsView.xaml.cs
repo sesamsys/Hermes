@@ -817,6 +817,25 @@ public sealed partial class ChatsView : UserControl
         }
     }
 
+    // A link preview fetches what it's missing once it's shown (LinkPreviewItem.EnsureLoaded).
+    private void LinkCard_DataContextChanged(FrameworkElement sender, DataContextChangedEventArgs args)
+    {
+        (args.NewValue as LinkPreviewItem)?.EnsureLoaded();
+    }
+
+    private async void LinkCard_Tapped(object sender, TappedRoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is LinkPreviewItem { Url: { } url })
+        {
+            e.Handled = true;
+            // http and https only (MediaService.OpenLink).
+            if (await MediaService.OpenLink(url.AbsoluteUri) is { } problem)
+            {
+                Store.Error = problem;
+            }
+        }
+    }
+
     private void Attachment_Tapped(object sender, TappedRoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is AttachmentItem item)
