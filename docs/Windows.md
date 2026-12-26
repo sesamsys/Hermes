@@ -323,6 +323,10 @@ MP4s (most are; `LoopingVideoView` on macOS) play in the bubble too, muted and l
 the list reuses rows, so `Attachment_DataContextChanged` pauses the one a row showed before,
 and Loaded/Unloaded play and pause it. A click still opens the viewer.
 
+- **Writing a link** (`Views/ChatsView.ComposeLink.cs`; macOS puts the card in the field): a
+  card above the message field shows the link's preview, picked as the sent message's will be
+  (`LinkPreviews.SourceFor`), after a 0.6 s pause in typing so half-typed links aren't
+  fetched. × hides it for that link. It goes when the link does; the message is sent as typed.
 - **A message's menu** (right-click, double-click, Shift+F10): the six tapbacks as a row
   (a plain `Flyout`: a `CommandBarFlyout` keeps an empty label row under its buttons; yours is
   checked, and choosing it again removes it), then Reply, Copy
@@ -361,8 +365,7 @@ and Loaded/Unloaded play and pause it. A click still opens the viewer.
   is registered, and the PIN restores the chats). Nothing is sent to Facebook: the browser
   stays signed in there. If the core isn't running, it says so and nothing is deleted.
 
-Not in it yet: a waveform for voice messages, a preview card for a
-link being typed (macOS shows one in the message field), recent reactions in the menu, the poll animations, the chat's quick reaction button (in the theme's color on macOS), read pictures flying to their new message, chats in
+Not in it yet: a waveform for voice messages, recent reactions in the menu, the poll animations, the chat's quick reaction button (in the theme's color on macOS), read pictures flying to their new message, chats in
 their own windows, multiple accounts.
 
 ### Testing it

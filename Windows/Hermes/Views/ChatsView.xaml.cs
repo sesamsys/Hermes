@@ -798,6 +798,7 @@ public sealed partial class ChatsView : UserControl
     {
         TrackTags();
         UpdateMentions();
+        ScheduleComposeLink().Forget();
         // Editing a sent message isn't typing a new one.
         if (Store.Editing is not null)
         {

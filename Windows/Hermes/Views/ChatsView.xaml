@@ -163,6 +163,35 @@
             </Border>
         </DataTemplate>
 
+        <!-- The preview of a link in the message being written, above the field (macOS puts it
+             in the field): what the sent message will show. × hides it for that link. -->
+        <DataTemplate x:Key="ComposeLinkTemplate" x:DataType="vm:LinkPreviewItem">
+            <Grid ColumnSpacing="10" Padding="6,6,4,6" CornerRadius="12" Background="{ThemeResource LayerFillColorDefaultBrush}"
+                  BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Border Width="48" Height="48" CornerRadius="8" Background="{ThemeResource ControlFillColorSecondaryBrush}">
+                    <Grid>
+                        <FontIcon Glyph="&#xE71B;" FontSize="18" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <Image Source="{x:Bind Image, Mode=OneWay}" Stretch="UniformToFill" Visibility="{x:Bind PictureVisibility, Mode=OneWay}" />
+                    </Grid>
+                </Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                    <TextBlock Text="{x:Bind Title, Mode=OneWay}" FontWeight="SemiBold" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{x:Bind Site, Mode=OneWay}" Visibility="{x:Bind SiteVisibility, Mode=OneWay}" MaxLines="1"
+                               TextTrimming="CharacterEllipsis" Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <Button Grid.Column="2" Click="DismissComposeLink_Click" Padding="8,4" VerticalAlignment="Center"
+                        Background="Transparent" BorderThickness="0"
+                        ToolTipService.ToolTip="Don't show the preview" AutomationProperties.Name="Hide Link Preview">
+                    <FontIcon Glyph="&#xE711;" FontSize="10" />
+                </Button>
+            </Grid>
+        </DataTemplate>
         <DataTemplate x:Key="OutgoingTemplate" x:DataType="vm:MessageItem">
             <StackPanel HorizontalAlignment="Right" Margin="96,2,16,2" Spacing="2" Background="Transparent"
                         ContextRequested="Message_ContextRequested" DoubleTapped="Message_DoubleTapped">
@@ -746,6 +775,8 @@
                         </ListView.ItemTemplate>
                     </ListView>
                 </Border>
+                <ContentControl x:Name="ComposeLinkCard" ContentTemplate="{StaticResource ComposeLinkTemplate}" Visibility="Collapsed"
+                                HorizontalContentAlignment="Stretch" HorizontalAlignment="Stretch" />
                 <!-- Files added to the message, sent with it. -->
                 <ItemsControl x:Name="StagedList" ItemsSource="{x:Bind Staged}" Visibility="Collapsed">
                     <ItemsControl.ItemsPanel>
