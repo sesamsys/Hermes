@@ -175,6 +175,62 @@ public class OpenChatTests
         Assert.Equal("Anna, Bo are typing…", _store.TypingText);
     }
 
+    /// <summary>An encrypted chat with its backup unlocked, opened with its newest page (m3, m4).</summary>
+    private async Task OpenEncryptedChat()
+    {
+        var chat = Chat("t1", 400);
+        chat.IsEncrypted = true;
+        _core.Answer(CoreMethod.HistoryStatus, new HistoryStatus { Ready = true });
+        _core.Answer(CoreMethod.ThreadsList, new[] { chat });
+        _core.Raise(CoreEvent.State, State(ConnectionState.Connected));
+        _core.Answer(CoreMethod.MessagesList, new MessagesPage { Messages = [Message("m3", 300), Message("m4", 400)], HasMore = true });
+        await _store.Open(_store.Find("t1"));
+    }
+
+    [Fact]
+    public async Task AnEncryptedChatShowsWhatItRestoredBeforeAskingTheBackupAgain()
+    {
+        // Reopened after loading earlier messages: those are stored, and the backup's place is
+        // already before them. Asking the backup first skipped them.
+        await OpenEncryptedChat();
+        _core.Answer(CoreMethod.MessagesList, new MessagesPage { Messages = [Message("m1", 100), Message("m2", 200)], HasMore = false });
+
+        Assert.True(await _store.LoadOlder());
+
+        Assert.Equal(["m1", "m2", "m3", "m4"], _store.Messages.Select(m => m.Id));
+        Assert.Equal(0, _core.Count(CoreMethod.HistoryOlder));
+    }
+
+    [Fact]
+    public async Task AnOldBackupMessageSentAgainOnOpeningDoesNotMoveWherePagingContinues()
+    {
+        // Opening reads the backup's newest page again; a message of it with reactions comes
+        // back as a historyMessage, older than the page shown (m3, m4).
+        await OpenEncryptedChat();
+        _core.Raise(CoreEvent.HistoryMessage, Message("m0", 50));
+
+        Assert.Equal(["m3", "m4"], _store.Messages.Select(m => m.Id));
+
+        _core.Requests.Clear();
+        _core.Answer(CoreMethod.MessagesList, new MessagesPage { Messages = [Message("m1", 100), Message("m2", 200)], HasMore = true });
+        await _store.LoadOlder();
+
+        var (_, parameters) = Assert.Single(_core.Requests, r => r.Method == CoreMethod.MessagesList);
+        Assert.Contains("\"before\":300", parameters);
+        Assert.Equal(["m1", "m2", "m3", "m4"], _store.Messages.Select(m => m.Id));
+    }
+
+    [Fact]
+    public async Task AnEncryptedChatAsksTheBackupOnceNothingOlderIsStored()
+    {
+        await OpenEncryptedChat();
+        _core.Answer(CoreMethod.MessagesList, new MessagesPage { Messages = [], HasMore = false });
+
+        await _store.LoadOlder();
+
+        Assert.Equal(1, _core.Count(CoreMethod.HistoryOlder));
+    }
+
     [Fact]
     public async Task ClosingTheChatClearsItsMessages()
     {

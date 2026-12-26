@@ -143,9 +143,15 @@ What it does:
   "Not delivered" if it fails.
 - **Encrypted chats:** a bar above the chat list (and a button in an empty encrypted chat)
   asks for the Messenger PIN once. Opening an encrypted chat then loads its newest page from
-  the backup; Load Earlier Messages loads the backup's older pages (`history.older`) first, then stored
-  messages, with `noServer` while the backup has more, so the chat's unencrypted past on
-  Messenger comes last, as on macOS. (Before, `messages.list` kept answering "more" for
+  the backup; Load Earlier Messages loads what's stored before the pages shown first (what the
+  backup restored before, when the chat is opened again), then the backup's older pages
+  (`history.older`), then stored messages, with `noServer` while the backup has more, so the
+  chat's unencrypted past on Messenger comes last, as on macOS. Pages go on from where the
+  pages shown reach (`_pagedFrom`), not from the oldest message on screen: opening reads the
+  backup's newest page again, and the core sends back those of its messages whose reactions it
+  applies, some older than the first page. Those wait for their page (they're not shown out of
+  order), except while the backup's own page loads. (Before, asking the backup first after a
+  reopen, or paging from such a message, skipped everything in between.) (Before, `messages.list` kept answering "more" for
   encrypted chats, meaning the server's past, without messages, and the backup's older pages
   were never asked for.) Previews in the list: the core fills an empty
   one from the newest stored message, so only chats with nothing stored (after a fresh

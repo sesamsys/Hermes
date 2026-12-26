@@ -36,6 +36,7 @@ public sealed partial class ChatStore
             {
                 Insert(message);
             }
+            NotePaged(page.Messages);
             _storedMore = page.HasMore;
             UpdateHasMore();
             _core.Log($"Windows: opened chat {item.Id} (encrypted: {item.Conversation.IsEncrypted}, group: {item.Conversation.IsGroup}): " +
@@ -143,20 +144,59 @@ public sealed partial class ChatStore
         var shown = Messages.Count;
         try
         {
-            // The backup's messages arrive as historyMessage events before its answer.
+            // First what's stored right before the oldest message shown. In an encrypted chat
+            // that's what the backup restored earlier (the core lists stored messages only down
+            // to where it has restored): reopened, the chat shows its newest page again while
+            // the backup's place stays further back, so asking it first skipped them all.
+            MessagesPage? stored = null;
+            if (_storedMore || HasEarlierHistory(item))
+            {
+                stored = await StoredBefore(item);
+                if (stored is null)
+                {
+                    return false;
+                }
+                if (stored.Messages.Count > 0)
+                {
+                    foreach (var message in stored.Messages)
+                    {
+                        Insert(message);
+                    }
+                    NotePaged(stored.Messages);
+                    _storedMore = stored.HasMore;
+                    UpdateHasMore();
+                    return true;
+                }
+            }
+            // Then the backup's next page; its messages arrive as historyMessage events before its answer.
             if (HasEarlierHistory(item))
             {
-                await FetchHistory(item, older: true);
-                if (_open != item || Messages.Count > shown)
+                _loadingBackupPage = true;
+                try
                 {
-                    return _open == item;
+                    await FetchHistory(item, older: true);
                 }
+                finally
+                {
+                    _loadingBackupPage = false;
+                }
+                if (_open != item)
+                {
+                    return false;
+                }
+                if (Messages.Count > shown)
+                {
+                    // The backup's page goes on from the pages shown: they now reach its oldest.
+                    NotePaged(Messages.Select(m => m.Message).Take(1));
+                    return true;
+                }
+                stored = null; // It may have stored more meanwhile.
             }
             if (_storedMore && Messages.Count > 0)
             {
                 // Stored ones only (noServer: nothing fetched in the background, which would
                 // arrive later as events, a random amount at a time).
-                var page = await StoredBefore(item);
+                var page = stored ?? await StoredBefore(item);
                 if (page is null)
                 {
                     return false;
@@ -184,6 +224,7 @@ public sealed partial class ChatStore
                 {
                     Insert(message);
                 }
+                NotePaged(page.Messages);
                 _storedMore = page.HasMore;
                 UpdateHasMore();
             }
@@ -201,21 +242,40 @@ public sealed partial class ChatStore
             IsLoadingOlder = false;
             if (_open == item)
             {
-                _core.Log($"Windows: older messages in {item.Id}: {Messages.Count - shown} more shown, more: {HasMoreMessages}");
+                _core.Log($"Windows: older messages in {item.Id}: {Messages.Count - shown} more shown, more: {HasMoreMessages}, " +
+                          $"pages from {_pagedFrom}, oldest shown {(Messages.Count > 0 ? Messages[0].Timestamp : 0)}");
             }
         }
     }
 
-    /// <summary>The stored page before the oldest message shown (null if the chat changed meanwhile).</summary>
+    /// <summary>
+    /// The stored page before the pages shown (null if the chat changed meanwhile). Before where
+    /// the pages reach, not the oldest message on screen: one restored from the backup before the
+    /// first page (opening reads its newest page again) may be older, and paging from it would
+    /// skip what's between.
+    /// </summary>
     private async Task<MessagesPage?> StoredBefore(ConversationItem item)
     {
         if (Messages.Count == 0)
         {
             return null;
         }
+        var before = _pagedFrom > 0 ? _pagedFrom : Messages[0].Timestamp;
         var page = await _core.Call<MessagesPage>(CoreMethod.MessagesList,
-            new { threadID = item.Id, before = Messages[0].Timestamp, limit = PageSize, noServer = true });
+            new { threadID = item.Id, before, limit = PageSize, noServer = true });
         return _open == item ? page : null;
+    }
+
+    /// <summary>The pages now reach back to the oldest of these.</summary>
+    private void NotePaged(IEnumerable<ChatMessage> page)
+    {
+        foreach (var message in page)
+        {
+            if (message.Timestamp > 0 && (_pagedFrom == 0 || message.Timestamp < _pagedFrom))
+            {
+                _pagedFrom = message.Timestamp;
+            }
+        }
     }
 
     /// <summary>

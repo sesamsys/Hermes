@@ -279,6 +279,7 @@ public sealed partial class ChatStore
         ClearSearch();
         Messages.Clear();
         _storedMore = false;
+        _pagedFrom = 0;
         HasMoreMessages = false;
         _typing.Clear();
         _typingGeneration.Clear();
@@ -318,6 +319,13 @@ public sealed partial class ChatStore
             {
                 _core.Log($"Windows: own message {message.Id} updated (pending {message.PendingId}, {message.Status})");
             }
+            return;
+        }
+        // Restored from the backup, older than the pages shown, and not the backup's page being
+        // loaded (the newest page read again on opening, sent again for its reactions): it shows
+        // with its page. At the top now, it would be where the next page starts, past the rest.
+        if (historical && _pagedFrom > 0 && message.Timestamp < _pagedFrom && !_loadingBackupPage)
+        {
             return;
         }
         if (tracked)

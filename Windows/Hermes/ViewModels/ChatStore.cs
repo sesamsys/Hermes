@@ -27,6 +27,10 @@ public sealed partial class ChatStore : Observable
     private string _error = "";
     private string _emptyText = "";
     private bool _storedMore; // the open chat has older messages stored (or regular history on Messenger)
+    // Where the open chat's pages reach back to (ms; 0 before the first): the next page is the
+    // one before this, not before whatever is oldest on screen.
+    private long _pagedFrom;
+    private bool _loadingBackupPage; // the backup's older page is loading: its messages are that page
 
     // Encrypted history (EncryptedHistoryImporter on macOS): one request at a time.
     private readonly SemaphoreSlim _historyGate = new(1, 1);
