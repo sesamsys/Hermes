@@ -178,38 +178,55 @@ public sealed class AttachmentItem : Observable
 
     public Visibility LoopVisibility => LoopPlayer is null ? Visibility.Collapsed : Visibility.Visible;
 
-    /// <summary>Its row was shown or hidden (scrolled away, reused for another, the chat closed).</summary>
+    /// <summary>
+    /// Its row was shown or hidden (scrolled away, reused for another, the chat closed). Only a
+    /// GIF on screen has a player: each holds video memory, so one scrolled away (or in a chat
+    /// that closed) lets it go, and gets a new one when it's back.
+    /// </summary>
     public void SetOnScreen(bool onScreen)
     {
         _onScreen = onScreen;
-        if (_loop is null)
-        {
-            return;
-        }
         if (onScreen)
         {
-            _loop.Play();
+            StartLoop();
         }
         else
         {
-            _loop.Pause();
+            StopLoop();
         }
     }
 
-    private void StartLoop(string path)
+    /// <summary>The GIF's video file, once it turned out to be one.</summary>
+    private string? _loopPath;
+
+    private void StartLoop()
     {
-        _isVideoFile = true;
-        LoopPlayer = new MediaPlayer
+        if (_loopPath is not { } path || !_onScreen || _loop is not null)
+        {
+            return;
+        }
+        var player = new MediaPlayer
         {
             IsLoopingEnabled = true,
             IsMuted = true,
             AutoPlay = false,
             Source = MediaSource.CreateFromUri(new Uri(path)),
         };
-        if (_onScreen)
+        LoopPlayer = player;
+        player.Play();
+    }
+
+    private void StopLoop()
+    {
+        if (_loop is not { } player)
         {
-            LoopPlayer.Play();
+            return;
         }
+        // Off the presenter first, then released.
+        LoopPlayer = null;
+        player.Pause();
+        player.Source = null;
+        player.Dispose();
     }
 
     /// <summary>Has a file to save or show in Explorer (not links, calls, polls or places).</summary>
@@ -241,7 +258,9 @@ public sealed class AttachmentItem : Observable
             if (Image is null && Attachment.Kind == AttachmentKind.Gif && !_isVideoFile &&
                 await _media.LocalFile(Message, Attachment) is { } path && MediaService.IsVideoFile(path))
             {
-                StartLoop(path);
+                _isVideoFile = true;
+                _loopPath = path;
+                StartLoop();
             }
         }
         finally

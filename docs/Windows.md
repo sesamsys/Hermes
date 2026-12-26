@@ -319,9 +319,11 @@ What it does:
 
 GIF files animate in the chat (WinUI's `BitmapImage` plays them). GIFs Messenger sends as
 MP4s (most are; `LoopingVideoView` on macOS) play in the bubble too, muted and looping
-(`AttachmentItem.LoopPlayer`, a `MediaPlayerPresenter`), only while their row is on screen:
-the list reuses rows, so `Attachment_DataContextChanged` pauses the one a row showed before,
-and Loaded/Unloaded play and pause it. A click still opens the viewer.
+(`AttachmentItem.LoopPlayer`, a `MediaPlayerPresenter`), only while their row is on screen.
+Only a GIF on screen has a `MediaPlayer` (each holds video memory): one scrolled away, or in
+a chat you left, is released, and gets a new one when it's back. The list reuses rows, so
+`Attachment_DataContextChanged` releases the one a row showed before, and Loaded/Unloaded
+start and release it. A click still opens the viewer.
 
 - **Writing a link** (`Views/ChatsView.ComposeLink.cs`; macOS puts the card in the field): a
   card above the message field shows the link's preview, picked as the sent message's will be
