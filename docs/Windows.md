@@ -333,11 +333,19 @@ GIF files animate in the chat (WinUI's `BitmapImage` plays them).
 - **Taskbar count** (`Core/TaskbarBadge.cs`): the number of unread chats that aren't muted,
   as a red overlay on the taskbar button (`ITaskbarList3.SetOverlayIcon`; the badge API needs
   a packaged app). Shown only while "Show badges on taskbar apps" is on in Windows settings.
+- **Logging out** (⋯ above the chat list › **Log Out {name}…**; the Account menu's Log Out… on
+  macOS): asks first, then `ChatStore.Logout` calls the core's `logout`, which disconnects and
+  deletes the account, its chats and media, and the encrypted chats' device from this PC.
+  `AppData.ForgetAccount` then removes the app's own copies: `outgoing`, `linkpreviews`,
+  `themebackgrounds` and `NotificationPictures`. The window's place and the update check stay.
+  The sign-in screen follows; signing in again needs no restart (a new encrypted chats device
+  is registered, and the PIN restores the chats). Nothing is sent to Facebook: the browser
+  stays signed in there. If the core isn't running, it says so and nothing is deleted.
 
 Not in it yet: playing GIFs that Messenger sends as MP4 videos in the chat itself (a play
 button; they play in the viewer), recording voice messages, a preview card for a
 link being typed (macOS shows one in the message field), recent reactions in the menu, the poll animations, the chat's quick reaction button (in the theme's color on macOS), read pictures flying to their new message, chats in
-their own windows, multiple accounts, logging out.
+their own windows, multiple accounts.
 
 ### Testing it
 
@@ -546,7 +554,7 @@ for Mac 2.0.1.").
 
 | Part | Work |
 |---|---|
-| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Still to port from the Mac: chats in their own windows, multiple accounts (both put off for now), logging out. |
+| The app's features | `Windows/Hermes` has the basics; the rest of `App/` (about 19k lines of AppKit) is still to port. Still to port from the Mac: chats in their own windows and multiple accounts (both put off for now). |
 | Live updates in regular chats (delayed) | Meta turned on "open write" (gkx 9575) for most accounts on 2026-12-22. New messages in some unencrypted chats then come only as a database 1 transaction that bumps the sequence ID (`LSUpsertSequenceId`, with `LSDisableSyncForSyncGroup` for group 10), and the message itself arrived only at the next reconnect. This isn't Windows-specific: `main` has the same mautrix-meta. mautrix-meta from 2026-12-23 resnapshots the mailbox after such a bump (upstream #764, #814, #847), and LibHermes now uses it. `Configs successfully setup!` logs `messenger_open_write`. Such messages now arrive 3 to 33 s late: messagix waits 3 s after the bump and resnapshots at most every 30 s. Tested on 2026-12-25: a message sent at 08:27:03 arrived at 08:27:35. The web client reads these chats live from database 237 ("open ignition"); upstream #859 (still open) adds that. |
 | Key storage | `device.json`, `e2ee.db` and the session rely on the profile folder's ACL. Consider an explicit owner-only ACL or DPAPI. |
 | Code signing | The installer and app aren't signed: SmartScreen warns on the first install (More info › Run anyway). Signing (e.g. Azure Trusted Signing) can be added to `release.ps1` later (`vpk pack --signParams`/`--azureTrustedSignFile`) without other changes. |

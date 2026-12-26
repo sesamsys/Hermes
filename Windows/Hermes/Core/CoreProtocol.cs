@@ -4,6 +4,7 @@ namespace Hermes.Core;
 public static class CoreMethod
 {
     public const string Log = "log";
+    public const string Logout = "logout";
     public const string AppSetActive = "app.setActive";
     public const string ContactsSearch = "contacts.search";
     public const string ContactsSearchPeople = "contacts.searchPeople";

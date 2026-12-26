@@ -423,6 +423,28 @@ public sealed partial class ChatStore
         State = "";
     }
 
+    /// <summary>
+    /// Logs out (ChatStore.logout on macOS): the core disconnects and deletes the account, its
+    /// chats and the encrypted chats' device from this PC, then says it's logged out; the chats
+    /// are forgotten here at once rather than when that event arrives. False if the core couldn't
+    /// (it isn't running): then nothing was deleted, and the chats stay.
+    /// </summary>
+    public async Task<bool> Logout()
+    {
+        try
+        {
+            await _core.Call(CoreMethod.Logout);
+        }
+        catch (CoreException e)
+        {
+            Error = "Couldn't log out: " + e.Message;
+            return false;
+        }
+        Forget();
+        State = ConnectionState.LoggedOut;
+        return true;
+    }
+
     private void Forget()
     {
         Close();

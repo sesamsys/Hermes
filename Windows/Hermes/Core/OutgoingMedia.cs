@@ -24,6 +24,9 @@ public static class OutgoingMedia
         ".mp4", ".mov", ".m4v", ".webm",
     };
 
+    /// <summary>Removes the copies of sent files (at logout).</summary>
+    public static void Clear() => AppData.DeleteFolder(Folder);
+
     /// <summary>Photos and videos go in one message together (GIFs and files don't).</summary>
     public static bool IsAlbumMedia(string path) => AlbumExtensions.Contains(Path.GetExtension(path));
 

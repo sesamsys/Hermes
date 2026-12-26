@@ -230,6 +230,13 @@ public static class ThemeBackgrounds
     /// <summary>Chats whose expired links were refreshed this session (once each, so a bad link can't loop).</summary>
     private static readonly HashSet<string> Refreshed = [];
 
+    /// <summary>Removes the downloaded backgrounds (at logout).</summary>
+    public static void Clear()
+    {
+        Refreshed.Clear();
+        AppData.DeleteFolder(Folder);
+    }
+
     /// <summary>The IDs are numbers; anything else isn't used as a file name.</summary>
     private static string? FileFor(string id) =>
         id.Length > 0 && id.All(char.IsAsciiDigit) ? Path.Combine(Folder, id + ".png") : null;

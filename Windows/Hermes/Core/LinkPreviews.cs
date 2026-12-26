@@ -175,6 +175,13 @@ public static partial class LinkPreviews
         _ => throw new ArgumentOutOfRangeException(nameof(source)),
     };
 
+    /// <summary>Forgets the fetched previews, on disk and in memory (at logout).</summary>
+    public static void Clear()
+    {
+        Web.Clear();
+        AppData.DeleteFolder(Folder);
+    }
+
     /// <summary>A web page's preview once fetched (null when nothing new: a card, or already loaded).</summary>
     public static async Task<Preview?> Load(Source source)
     {

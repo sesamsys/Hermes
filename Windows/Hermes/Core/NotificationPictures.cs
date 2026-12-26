@@ -15,6 +15,9 @@ public static class NotificationPictures
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(5) };
 
+    /// <summary>Removes the downloaded pictures (at logout).</summary>
+    public static void Clear() => AppData.DeleteFolder(Folder);
+
     /// <summary>A local file:// picture for the link, or null (no link, not Facebook's, or the download failed).</summary>
     public static async Task<Uri?> Local(string? link)
     {

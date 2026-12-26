@@ -167,6 +167,36 @@ public class ChatListTests
         Assert.Empty(_store.Conversations);
     }
 
+    [Fact]
+    public async Task LoggingOutAsksTheCoreAndForgetsTheAccount()
+    {
+        _core.Raise(CoreEvent.State, State(ConnectionState.Connected, new Account { Id = "1", Name = "Me" }));
+        _core.Raise(CoreEvent.Thread, Chat("a", 100));
+        Assert.NotNull(_store.Account);
+
+        Assert.True(await _store.Logout());
+
+        Assert.Equal(1, _core.Count(CoreMethod.Logout));
+        Assert.Equal(ConnectionState.LoggedOut, _store.State);
+        Assert.Null(_store.Account);
+        Assert.Empty(_store.Shown);
+        Assert.Empty(_store.Conversations);
+    }
+
+    [Fact]
+    public async Task ALogoutTheCoreCouldNotDoKeepsTheChats()
+    {
+        _core.Raise(CoreEvent.State, State(ConnectionState.Connected));
+        _core.Raise(CoreEvent.Thread, Chat("a", 100));
+        _core.Fail(CoreMethod.Logout, "The core isn't running.");
+
+        Assert.False(await _store.Logout());
+
+        Assert.Equal(ConnectionState.Connected, _store.State);
+        Assert.Equal(["a"], Ids(_store.Shown));
+        Assert.Contains("isn't running", _store.Error);
+    }
+
     [Theory]
     [InlineData(ConnectionState.Connecting, "Connecting…")]
     [InlineData(ConnectionState.Disconnected, "Waiting for network…")]

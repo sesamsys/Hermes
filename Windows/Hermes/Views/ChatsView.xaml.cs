@@ -305,6 +305,28 @@ public sealed partial class ChatsView : UserControl
 
     private void About_Click(object sender, RoutedEventArgs e) => App.ShowAbout().Forget();
 
+    /// <summary>Log Out names the account, as on macOS.</summary>
+    private void AppMenu_Opening(object sender, object e)
+    {
+        LogOutItem.Text = Store.Account is { Name.Length: > 0 } account ? $"Log Out {account.Name}…" : "Log Out…";
+        LogOutItem.IsEnabled = Store.Account is not null;
+    }
+
+    /// <summary>Asks first: logging out deletes the account and its chats from this PC (AppDelegate.logOut on macOS).</summary>
+    private void LogOut_Click(object sender, RoutedEventArgs e) =>
+        Confirm($"Log out of {(Store.Account is { Name.Length: > 0 } account ? account.Name : "Messenger")}?",
+            "The account and its chats are removed from this PC. To use it again, sign in again, then restore your encrypted chats with your PIN.",
+            "Log Out",
+            async () =>
+            {
+                if (!await Store.Logout())
+                {
+                    return false;
+                }
+                AppData.ForgetAccount();
+                return true;
+            }).Forget();
+
     // MARK: - Calls (in the browser, as on macOS)
 
     private void AudioCall_Click(object sender, RoutedEventArgs e)
