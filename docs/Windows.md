@@ -89,7 +89,7 @@ dotnet publish -c Release        # a folder to copy: bin\x64\Release\…\publish
 | `ViewModels/ConversationItem.cs`, `MessageItem.cs`, `PersonItem.cs`, `Formatting.cs` | Rows, bubbles, people found, times and attachment labels |
 | `Program.cs`, `App.xaml.cs` | One instance per user; crash log (`main.swift`, `AppDelegate`) |
 | `MainWindow.xaml` | Shows sign-in or the chats by connection state (`AppDelegate`, `MainWindowController`) |
-| `Views/SignInView.xaml` | The three sign-in steps (`LoginWindowController`) |
+| `Views/SignInView.xaml` | The three sign-in steps (`LoginWindowController`), with **Add to Edge** / **How to add it** for the extension (`Core/SignInSupport.cs`) |
 | `Views/MediaViewer.xaml` | The chat's pictures and videos over the window (`MediaViewer.swift`) |
 | `Views/ChatsView.xaml` | Chat list, search, New Chat, the chat, the PIN dialog (`ConversationListViewController`, `NewChatViewController`, `ChatViewController`) |
 
@@ -405,11 +405,37 @@ Edge/Chrome: Hermes Sign In extension ── native messaging ──▶ hermes-s
 | Host install/registration, per user, no admin | `Windows/install-signin.ps1` (`-Uninstall` removes it) |
 | `signin.start` / `signin.cancel`, logging in | `LibHermes/cmd/hermesd/signin.go` |
 
-The extension's ID, `ohdljkialpkkopjfgjoimoobhnmofpmp`, comes from the public `key` in its
-manifest, so it's the same wherever it's loaded unpacked. The host's manifest allows only that
-ID, and the host checks it again. There's no private key in the repository (unpacked loading
-doesn't need one). Publishing to the Chrome Web Store or Edge Add-ons gives a new ID: update
-`browsersignin.ExtensionID` and `install-signin.ps1` then.
+The unpacked extension's ID, `ohdljkialpkkopjfgjoimoobhnmofpmp`, comes from the public `key`
+in its manifest, so it's the same wherever it's loaded unpacked. There's no private key in the
+repository (unpacked loading doesn't need one). A store upload has no `key`, and each store
+gives the extension its own ID. The host's manifest allows every ID in
+`browsersignin.ExtensionIDs` (the unpacked one, `EdgeStoreExtensionID` and
+`ChromeStoreExtensionID`, the store ones empty until published), and the host checks the
+caller against them again. The same IDs are in `Core/SignInHost.cs` and `install-signin.ps1`.
+
+### Store extension
+
+Edge Add-ons first; the code is ready for the Chrome Web Store too.
+
+1. `.\Windows\pack-extension.ps1` zips `Windows\SignInExtension` without its `key` into
+   `Windows\build\HermesSignIn-<version>.zip` (the version is the manifest's; raise it for each
+   store update).
+2. Upload it in Partner Center (Edge) or the Chrome Web Store developer dashboard, with the
+   listing, privacy answers and reviewer notes in
+   [SignInExtension-store.md](SignInExtension-store.md). The privacy policy is
+   [SignInExtension-privacy.md](SignInExtension-privacy.md), linked from GitHub (so push it
+   first).
+3. Once the store shows the extension's ID, put it in `EdgeStoreExtensionID` (or
+   `ChromeStoreExtensionID`) in `LibHermes/browsersignin/handoff.go`, `Core/SignInHost.cs` and
+   `install-signin.ps1`, and make a release: the installer and each update register the host
+   again with the new ID allowed, and `hermes-signin.exe` accepts it.
+4. The sign-in screen's step 1 then has **Add to Edge** (or **Add to Chrome**), which opens the
+   store page in the default browser (`SignInSupport.ExtensionStorePage`). Each store installs
+   only into its own browser, and the sign-in tab opens in the default one, so the button
+   follows the default browser. Without a listing for it, the button is **How to add it**,
+   which opens [Setting it up](#setting-it-up) on GitHub.
+
+The unpacked extension keeps working alongside the store one, for development.
 
 ### hermesd requests
 
@@ -431,7 +457,9 @@ Once per PC (the app tells you if the host is missing):
 
 1. An installed Hermes registers the host itself (see [Releases and updates](#releases-and-updates)).
    For a build, `.\Windows\install-signin.ps1` (builds and registers the host for Edge and Chrome).
-2. In Edge, `edge://extensions` (Chrome: `chrome://extensions`): turn on Developer mode,
+2. Add the extension. Once it's in the store for your default browser, choose **Add to Edge**
+   (or **Add to Chrome**) on Hermes's sign-in screen. Until then, or for development: in Edge,
+   `edge://extensions` (Chrome: `chrome://extensions`), turn on Developer mode,
    **Load unpacked**, choose `Windows\SignInExtension`. Check the ID is
    `ohdljkialpkkopjfgjoimoobhnmofpmp`.
 3. Start the app and choose **Sign In**. Sign in to Facebook in the browser tab that opens;
@@ -462,7 +490,8 @@ for Mac 2.0.1.").
   update, and before uninstalling; `Program.cs` hands that to `VelopackApp` first, which registers
   the host (`Core/SignInHost.cs`, as `install-signin.ps1` does: copied to
   `%LOCALAPPDATA%\Hermes\SignIn`, outside the app's folder, so an update can replace the app while
-  a browser has the host open) and removes it on uninstall. The extension is still loaded by hand.
+  a browser has the host open) and removes it on uninstall. The extension comes from the store
+  (see [Store extension](#store-extension)) or is loaded unpacked.
 - **Updates** (`Core/Updater.cs`, `MainWindow.Updates.cs`), like Sparkle: checked a moment after
   launch if the last check was a day ago, then daily (`%APPDATA%\Hermes\windows-updates.json`
   keeps the last check and a skipped version). A newer release shows "A new version of Hermes is
@@ -489,6 +518,6 @@ for Mac 2.0.1.").
 | Live updates in regular chats (delayed) | Meta turned on "open write" (gkx 9575) for most accounts on 2026-12-22. New messages in some unencrypted chats then come only as a database 1 transaction that bumps the sequence ID (`LSUpsertSequenceId`, with `LSDisableSyncForSyncGroup` for group 10), and the message itself arrived only at the next reconnect. This isn't Windows-specific: `main` has the same mautrix-meta. mautrix-meta from 2026-12-23 resnapshots the mailbox after such a bump (upstream #764, #814, #847), and LibHermes now uses it. `Configs successfully setup!` logs `messenger_open_write`. Such messages now arrive 3 to 33 s late: messagix waits 3 s after the bump and resnapshots at most every 30 s. Tested on 2026-12-25: a message sent at 08:27:03 arrived at 08:27:35. The web client reads these chats live from database 237 ("open ignition"); upstream #859 (still open) adds that. |
 | Key storage | `device.json`, `e2ee.db` and the session rely on the profile folder's ACL. Consider an explicit owner-only ACL or DPAPI. |
 | Code signing | The installer and app aren't signed: SmartScreen warns on the first install (More info › Run anyway). Signing (e.g. Azure Trusted Signing) can be added to `release.ps1` later (`vpk pack --signParams`/`--azureTrustedSignFile`) without other changes. |
-| The sign-in extension | Still loaded unpacked (Developer mode) by hand; the installer only registers its host. Publishing it in the Edge and Chrome stores would make that one click. |
+| The sign-in extension in the stores | Packing, the listing, the privacy policy, the allowed IDs and the **Add to Edge** button are ready ([Store extension](#store-extension)). Left: publishing it in Edge Add-ons, then putting its ID in and releasing; the Chrome Web Store later. Until then it's loaded unpacked. |
 | Firefox sign-in | A Firefox build of the extension and its host registration. |
 | Mac-only extras | Shortcuts, Siri, Spotlight, the widget, the Share extension, Contacts, Quick Look: drop or replace later. |

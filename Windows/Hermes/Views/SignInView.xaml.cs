@@ -33,6 +33,19 @@ public sealed partial class SignInView : UserControl
         ShowStatus("");
         Action.Content = "Sign In";
         Action.IsEnabled = true;
+        // The default browser can change while Hermes runs; this is checked again on each click.
+        AddExtension.Content = SignInSupport.ExtensionStorePage()?.Label ?? "How to add it";
+    }
+
+    /// <summary>Opens the extension's store page in the default browser, or how to load it unpacked.</summary>
+    private async void AddExtension_Click(object sender, RoutedEventArgs e)
+    {
+        var store = SignInSupport.ExtensionStorePage();
+        AddExtension.Content = store?.Label ?? "How to add it";
+        if (!await Windows.System.Launcher.LaunchUriAsync(store?.Page ?? SignInSupport.SetupHelp))
+        {
+            ShowStatus("The browser couldn't be opened.", error: true);
+        }
     }
 
     private async void Action_Click(object sender, RoutedEventArgs e)
@@ -40,7 +53,8 @@ public sealed partial class SignInView : UserControl
         if (!SignInSupport.HostInstalled())
         {
             ShowStep(1);
-            ShowStatus("Hermes Sign In isn't set up on this PC yet. Run Windows\\install-signin.ps1, add Windows\\SignInExtension to Edge or Chrome (see docs\\Windows.md), then choose Try Again.", error: true);
+            // The installer registers the host; a build from source needs Windows\install-signin.ps1.
+            ShowStatus("The Hermes Sign In helper isn't registered on this PC. Reinstall Hermes (or, for a build, run Windows\\install-signin.ps1), then choose Try Again.", error: true);
             Action.Content = "Try Again";
             return;
         }

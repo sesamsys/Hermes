@@ -26,10 +26,28 @@ const (
 	// HostName is the native messaging host's name, registered by
 	// Windows/install-signin.ps1 for Chrome and Edge.
 	HostName = "hermes.signin"
-	// ExtensionID is Windows/SignInExtension's ID, fixed by the public key in its
-	// manifest. Only this extension may start the host.
+	// ExtensionID is Windows/SignInExtension's ID when it's loaded unpacked, fixed by
+	// the public key in its manifest.
 	ExtensionID = "ohdljkialpkkopjfgjoimoobhnmofpmp"
+	// EdgeStoreExtensionID and ChromeStoreExtensionID are the IDs each store gives
+	// the published extension (a store upload has no key, so it gets a new ID).
+	// Empty until it's published there.
+	EdgeStoreExtensionID   = ""
+	ChromeStoreExtensionID = ""
 )
+
+// ExtensionIDs are the extensions that may start the host: the unpacked one and
+// each published one. Windows/Hermes/Core/SignInHost.cs and
+// Windows/install-signin.ps1 register the same list.
+func ExtensionIDs() []string {
+	var ids []string
+	for _, id := range []string{ExtensionID, EdgeStoreExtensionID, ChromeStoreExtensionID} {
+		if id != "" {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
 
 const (
 	requestFile = "request.json"

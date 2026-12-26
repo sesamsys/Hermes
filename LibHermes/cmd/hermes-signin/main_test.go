@@ -66,8 +66,13 @@ func TestHostDeliversCookiesForThePendingRequest(t *testing.T) {
 }
 
 func TestHostChecksTheCaller(t *testing.T) {
-	if !allowedOrigin("chrome-extension://" + browsersignin.ExtensionID + "/") {
-		t.Fatal("the Hermes extension was refused")
+	for _, id := range browsersignin.ExtensionIDs() {
+		if !allowedOrigin("chrome-extension://" + id + "/") {
+			t.Fatalf("the Hermes extension %s was refused", id)
+		}
+	}
+	if allowedOrigin("chrome-extension:///") {
+		t.Fatal("an empty extension ID was allowed")
 	}
 	if allowedOrigin("chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/") {
 		t.Fatal("another extension was allowed")

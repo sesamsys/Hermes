@@ -12,7 +12,13 @@ namespace Hermes.Core;
 public static class SignInHost
 {
     private const string HostName = "hermes.signin";                     // browsersignin.HostName
-    private const string ExtensionId = "ohdljkialpkkopjfgjoimoobhnmofpmp"; // browsersignin.ExtensionID
+    // browsersignin.ExtensionIDs: the unpacked extension and each store's (empty until published).
+    public const string UnpackedExtensionId = "ohdljkialpkkopjfgjoimoobhnmofpmp"; // browsersignin.ExtensionID
+    public const string EdgeStoreExtensionId = "";                                // browsersignin.EdgeStoreExtensionID
+    public const string ChromeStoreExtensionId = "";                              // browsersignin.ChromeStoreExtensionID
+
+    private static readonly string[] ExtensionIds =
+        [.. new[] { UnpackedExtensionId, EdgeStoreExtensionId, ChromeStoreExtensionId }.Where(id => id.Length > 0)];
     private static readonly string InstallDir =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Hermes", "SignIn");
     private static readonly string[] Keys =
@@ -46,7 +52,7 @@ public static class SignInHost
             ["description"] = "Hermes Sign In",
             ["path"] = exe,
             ["type"] = "stdio",
-            ["allowed_origins"] = new[] { $"chrome-extension://{ExtensionId}/" },
+            ["allowed_origins"] = ExtensionIds.Select(id => $"chrome-extension://{id}/").ToArray(),
         }, new JsonSerializerOptions { WriteIndented = true });
         // UTF-8 without a BOM: the browsers don't accept a BOM in the manifest.
         File.WriteAllText(manifest, json, new System.Text.UTF8Encoding(false));

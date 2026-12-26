@@ -22,6 +22,7 @@
                         <TextBlock Text="Add Hermes Sign In to Edge or Chrome" FontWeight="SemiBold" />
                         <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}"
                                    Text="Once. It's needed only to sign in." />
+                        <HyperlinkButton x:Name="AddExtension" Content="How to add it" Padding="0" Margin="0,4,0,0" Click="AddExtension_Click" />
                     </StackPanel>
                 </Grid>
                 <Grid ColumnSpacing="14">

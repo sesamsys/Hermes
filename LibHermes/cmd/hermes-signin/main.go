@@ -2,7 +2,8 @@
 // extension (Windows/SignInExtension), for Chrome and Edge on Windows. It is the
 // counterpart of SafariSignInExtension/SafariWebExtensionHandler.swift.
 //
-// The browser starts it for the extension only (the host manifest's allowed_origins)
+// The browser starts it for the extension only (the host manifest's allowed_origins:
+// the unpacked ID and each store's, see browsersignin.ExtensionIDs)
 // and passes the extension's origin as the first argument, which is checked again.
 // Messages are a 32-bit little-endian length and then JSON, both ways:
 //
@@ -55,7 +56,12 @@ func main() {
 }
 
 func allowedOrigin(origin string) bool {
-	return origin == "chrome-extension://"+browsersignin.ExtensionID+"/"
+	for _, id := range browsersignin.ExtensionIDs() {
+		if origin == "chrome-extension://"+id+"/" {
+			return true
+		}
+	}
+	return false
 }
 
 // serve answers messages until the browser closes the connection.

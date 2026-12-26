@@ -18,7 +18,13 @@ param([switch]$Uninstall)
 $ErrorActionPreference = 'Stop'
 
 $hostName    = 'hermes.signin'                       # browsersignin.HostName
-$extensionID = 'ohdljkialpkkopjfgjoimoobhnmofpmp'    # browsersignin.ExtensionID
+$extensionID = 'ohdljkialpkkopjfgjoimoobhnmofpmp'    # browsersignin.ExtensionID (unpacked)
+# browsersignin.ExtensionIDs: the unpacked extension and each store's (empty until published).
+$extensionIDs = @(
+    $extensionID
+    ''    # browsersignin.EdgeStoreExtensionID
+    ''    # browsersignin.ChromeStoreExtensionID
+) | Where-Object { $_ }
 $installDir  = Join-Path $env:LOCALAPPDATA 'Hermes\SignIn'
 $exe         = Join-Path $installDir 'hermes-signin.exe'
 $manifest    = Join-Path $installDir "$hostName.json"
@@ -54,7 +60,7 @@ $hostManifest = [ordered]@{
     description     = 'Hermes Sign In'
     path            = $exe
     type            = 'stdio'
-    allowed_origins = @("chrome-extension://$extensionID/")
+    allowed_origins = @($extensionIDs | ForEach-Object { "chrome-extension://$_/" })
 }
 # UTF-8 without a BOM: the browsers don't accept a BOM in the manifest.
 [IO.File]::WriteAllText($manifest, ($hostManifest | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
