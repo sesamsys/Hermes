@@ -10,7 +10,7 @@ namespace Hermes.Core;
 /// also decrypts encrypted chats' media and keeps it in the media folder), shows pictures,
 /// and opens files safely. ImageCache and ChatStore.localFile on macOS. UI thread only.
 /// </summary>
-public sealed class MediaService(HermesCore core)
+public sealed class MediaService(ICoreClient core)
 {
     private const int CacheSize = 300;
 
@@ -24,7 +24,7 @@ public sealed class MediaService(HermesCore core)
         ".pdf", ".txt",
     };
 
-    private readonly HermesCore _core = core;
+    private readonly ICoreClient _core = core;
     private readonly Dictionary<string, string> _files = [];             // message/attachment → local file
     private readonly Dictionary<string, Task<string?>> _downloads = [];  // in progress
     private readonly Dictionary<string, ImageSource> _images = [];
@@ -65,7 +65,7 @@ public sealed class MediaService(HermesCore core)
         await _downloadSlots.WaitAsync();
         try
         {
-            var result = await _core.Call<PathResult>("media.download",
+            var result = await _core.Call<PathResult>(CoreMethod.MediaDownload,
                 new { threadID = message.ThreadId, messageID = message.Id, attachmentID = attachment.Id });
             if (result is { Path.Length: > 0 } && File.Exists(result.Path))
             {

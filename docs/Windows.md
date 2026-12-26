@@ -41,6 +41,24 @@ Check that macOS still builds after changing shared Go code: `$env:GOOS="darwin"
 `gofmt -l .` lists every file on a Windows checkout: git's `core.autocrlf` gives CRLF working
 copies. The repository keeps LF, so it isn't a real formatting problem.
 
+## Tests (C#)
+
+`Windows/Hermes.Tests` (xUnit) tests the app's logic without a window: `ChatStore` (the chat
+list's order and filters, loading chats, opening a chat, sending, typing), `TextSpan`,
+`Formatting` and the JSON shapes. They use `FakeCore` (`Support/FakeCore.cs`), a fake
+`ICoreClient`, so no `hermesd` runs.
+
+```powershell
+cd Windows\Hermes.Tests
+dotnet test
+```
+
+- `dotnet test` builds the app too, so close `Hermes.exe` first (see below), or copy `Windows`
+  and `LibHermes` to another folder and run it there.
+- New logic in a view model gets a test. Code that needs the core takes an `ICoreClient`
+  (`Core/ICoreClient.cs`), not `HermesCore`, so a test can pass the fake.
+- Tests can't create WinUI objects (no window, no runtime): don't build a `BitmapImage` or a
+  control in code the tests call.
 ## Where things stand
 
 Tested by hand on Windows 11 with a real account:
@@ -70,7 +88,9 @@ dotnet publish -c Release        # a folder to copy: bin\x64\Release\…\publish
   `Hermes.csproj`). It finds Go in `C:\Program Files\Go\bin`, else on `PATH`, or `-p:GoExe=…`.
 - `Windows/nuget.config` names nuget.org, so the build doesn't depend on the machine's NuGet
   settings.
-- The build has **no warnings** (`TreatWarningsAsErrors`); keep it that way.
+- The build has **no warnings** (`TreatWarningsAsErrors`); keep it that way. Code style is set in
+  `Windows/.editorconfig` and checked by the build (`EnforceCodeStyleInBuild`). To build while
+  `Hermes.exe` is running, build into another folder: `dotnet build -p:OutDir=$env:TEMP\hermes-check\`.
 - One instance per user: launching it again brings the open window forward (`Program.cs`,
   Windows App SDK `AppInstance`), so two cores never share the data folder.
 - Close the app before building again: a running `Hermes.exe` is locked, and the build fails
@@ -80,18 +100,23 @@ dotnet publish -c Release        # a folder to copy: bin\x64\Release\…\publish
 |---|---|
 | `Core/HermesCore.cs` | Runs `hermesd.exe` and talks JSON lines to it; responses and events arrive on the UI thread in order (`CoreBridge.swift`) |
 | `Core/Models.cs` | The `api.go` shapes (`Models.swift`) |
+| `Core/CoreProtocol.cs` | `CoreMethod` and `CoreEvent`: the request and event names of `api.go`, used instead of string literals; add one here when the app starts using a new one |
+| `Core/ICoreClient.cs` | What `ChatStore`, `MediaService`, `Notifier` and `SignInView` need from the core; `HermesCore` implements it and tests use a fake |
+| `Core/NativeMethods.cs` | The Win32 calls (`LibraryImport`) |
+| `Core/TaskFireAndForget.cs` | `Forget()`: starts an async call without awaiting it; a failure goes to `windows-app.log` |
 | `Core/SignInSupport.cs` | Whether the sign-in host is installed and the default browser is Edge or Chrome |
 | `Core/Notifier.cs`, `Core/NotificationPictures.cs`, `Core/TaskbarBadge.cs` | Notifications and their clicks; the taskbar's unread count (`Notifier.swift`, `DockBadge.swift`) |
 | `Core/MediaService.cs`, `Core/OutgoingMedia.cs` | Attachments' files and pictures, opening them safely; files staged for sending (`ImageCache`, `ChatStore.localFile`, `OutgoingMedia.swift`) |
 | `ViewModels/AttachmentItem.cs`, `Views/StagedFile.cs` | An attachment in a message; a file added to the message being written (`AttachmentView`) |
-| `ViewModels/ChatStore.cs` | The state from the core's events: chat list, open chat, pending sends, typing (`ChatStore.swift`) |
-| `ViewModels/ChatStore.cs` (encrypted history part) | `history.status` / `.restore` / `.fetch` / `.older`, one at a time (`EncryptedHistoryImporter`) |
+| `ViewModels/ChatStore*.cs` | The state from the core's events (`ChatStore.swift`), one partial class in several files: `ChatStore.cs` (state, events, calls), `.ChatList` (list, filter, requests, finding chats and people), `.OpenChat` (opening, loading older messages, refresh), `.EncryptedHistory` (`history.status` / `.restore` / `.fetch` / `.older`, one at a time; `EncryptedHistoryImporter`), `.Groups` (mentions, members, polls), `.Actions` (pins, the chat menu's actions), `.FindInChat`, `.Messages` (reacting, replying, editing, sending, attachments, incoming messages), `.Presence` (read pictures, typing) |
 | `ViewModels/ConversationItem.cs`, `MessageItem.cs`, `PersonItem.cs`, `Formatting.cs` | Rows, bubbles, people found, times and attachment labels |
 | `Program.cs`, `App.xaml.cs` | One instance per user; crash log (`main.swift`, `AppDelegate`) |
 | `MainWindow.xaml` | Shows sign-in or the chats by connection state (`AppDelegate`, `MainWindowController`) |
 | `Views/SignInView.xaml` | The three sign-in steps (`LoginWindowController`), with **Add to Edge** / **How to add it** for the extension (`Core/SignInSupport.cs`) |
 | `Views/MediaViewer.xaml` | The chat's pictures and videos over the window (`MediaViewer.swift`) |
 | `Views/ChatsView.xaml` | Chat list, search, New Chat, the chat, the PIN dialog (`ConversationListViewController`, `NewChatViewController`, `ChatViewController`) |
+| `Views/ChatsView.*.cs`, `Views/PeoplePickerDialog.cs` | `ChatsView`'s code-behind is one partial class: `.xaml.cs` (list, chat, composing, search), `.MessageMenu`, `.ChatMenu`, `.People` (members), `.Pins`, `.Polls`, `.Mentions`. `PeoplePickerDialog` is the New Chat / Add Members picker |
+| `Core/Glyphs.cs`, `Core/AppResources.cs` | Icon code points by name; theme brushes and styles by key. Use these instead of `"\uE…"` literals and `Application.Current.Resources[…]` |
 
 What it does:
 

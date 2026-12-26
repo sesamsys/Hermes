@@ -32,7 +32,7 @@ public sealed partial class MediaViewer : UserControl
         _index = Math.Max(0, items.IndexOf(start));
         Visibility = Visibility.Visible;
         Focus(FocusState.Programmatic);
-        ShowCurrent();
+        ShowCurrent().Forget();
     }
 
     public void Close()
@@ -48,7 +48,7 @@ public sealed partial class MediaViewer : UserControl
         _items = [];
     }
 
-    private async void ShowCurrent()
+    private async Task ShowCurrent()
     {
         if (_store is not { } store || _index < 0 || _index >= _items.Count)
         {
@@ -140,7 +140,7 @@ public sealed partial class MediaViewer : UserControl
         if (next >= 0 && next < _items.Count)
         {
             _index = next;
-            ShowCurrent();
+            ShowCurrent().Forget();
         }
     }
 
@@ -178,7 +178,7 @@ public sealed partial class MediaViewer : UserControl
     {
         if (_store is { } store && _index < _items.Count)
         {
-            _ = store.SaveAttachment(_items[_index], App.WindowHandle);
+            store.SaveAttachment(_items[_index], App.WindowHandle).Forget();
         }
     }
 
@@ -187,7 +187,7 @@ public sealed partial class MediaViewer : UserControl
         if (_store is { } store && _index < _items.Count)
         {
             StopVideo();
-            _ = store.OpenAttachment(_items[_index]);
+            store.OpenAttachment(_items[_index]).Forget();
         }
     }
 }

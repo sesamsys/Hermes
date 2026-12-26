@@ -12,11 +12,11 @@ namespace Hermes.Views;
 /// </summary>
 public sealed partial class SignInView : UserControl
 {
-    private readonly HermesCore _core;
+    private readonly ICoreClient _core;
     private readonly Action _restartCore;
     private bool _waiting;
 
-    public SignInView(HermesCore core, ChatStore store, Action restartCore)
+    public SignInView(ICoreClient core, ChatStore store, Action restartCore)
     {
         _core = core;
         _restartCore = restartCore;
@@ -68,7 +68,7 @@ public sealed partial class SignInView : UserControl
         Action.IsEnabled = false;
         try
         {
-            await _core.Call<SignInStarted>("signin.start", new { open = true });
+            await _core.Call<SignInStarted>(CoreMethod.SigninStart, new { open = true });
             _waiting = true;
             ShowStatus("Finish signing in in your browser. Hermes continues by itself.");
             Action.Content = "Open Browser Again";
@@ -123,7 +123,7 @@ public sealed partial class SignInView : UserControl
     private void ShowStatus(string text, bool error = false)
     {
         Status.Text = text;
-        Status.Foreground = (Brush)Application.Current.Resources[error ? "SystemFillColorCriticalBrush" : "TextFillColorSecondaryBrush"];
+        Status.Foreground = AppResources.Brush(error ? "SystemFillColorCriticalBrush" : "TextFillColorSecondaryBrush");
         Status.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -135,28 +135,27 @@ public sealed partial class SignInView : UserControl
         {
             var (badge, number) = steps[i];
             var n = i + 1;
-            var resources = Application.Current.Resources;
             if (n < step)
             {
-                badge.Background = (Brush)resources["SystemFillColorSuccessBrush"];
+                badge.Background = AppResources.Brush("SystemFillColorSuccessBrush");
                 badge.BorderThickness = new Thickness(0);
                 number.Text = "\u2713";
-                number.Foreground = (Brush)resources["TextOnAccentFillColorPrimaryBrush"];
+                number.Foreground = AppResources.Brush("TextOnAccentFillColorPrimaryBrush");
             }
             else if (n == step)
             {
-                badge.Background = (Brush)resources["AccentFillColorDefaultBrush"];
+                badge.Background = AppResources.Brush("AccentFillColorDefaultBrush");
                 badge.BorderThickness = new Thickness(0);
                 number.Text = n.ToString();
-                number.Foreground = (Brush)resources["TextOnAccentFillColorPrimaryBrush"];
+                number.Foreground = AppResources.Brush("TextOnAccentFillColorPrimaryBrush");
             }
             else
             {
                 badge.Background = null;
-                badge.BorderBrush = (Brush)resources["TextFillColorTertiaryBrush"];
+                badge.BorderBrush = AppResources.Brush("TextFillColorTertiaryBrush");
                 badge.BorderThickness = new Thickness(1.5);
                 number.Text = n.ToString();
-                number.Foreground = (Brush)resources["TextFillColorTertiaryBrush"];
+                number.Foreground = AppResources.Brush("TextFillColorTertiaryBrush");
             }
         }
     }

@@ -59,7 +59,7 @@ public partial class App : Application
     /// Keeps what went wrong in %APPDATA%\Hermes\windows-app.log (the core may be gone by then,
     /// so not core.log). Exceptions here carry no message contents.
     /// </summary>
-    private static void WriteCrash(Exception? exception)
+    internal static void WriteCrash(Exception? exception)
     {
         if (exception is null)
         {

@@ -43,7 +43,7 @@ public sealed class TaskbarBadge
             _taskbar.SetOverlayIcon(_window, icon, unread > 0 ? $"{unread} unread chats" : null);
             if (_icon != 0)
             {
-                DestroyIcon(_icon);
+                NativeMethods.DestroyIcon(_icon);
             }
             _icon = icon;
             _shown = unread;
@@ -86,9 +86,6 @@ public sealed class TaskbarBadge
         return bitmap.GetHicon();
     }
 
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool DestroyIcon(nint icon);
 
     // The taskbar's COM interface: every method up to SetOverlayIcon, in order.
     [ComImport]

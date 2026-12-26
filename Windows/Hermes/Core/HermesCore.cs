@@ -15,7 +15,7 @@ public sealed class CoreException(string message) : Exception(message);
 /// of App/Core/CoreBridge.swift. Responses and events are delivered on the UI thread, in the
 /// order hermesd wrote them.
 /// </summary>
-public sealed class HermesCore
+public sealed class HermesCore : ICoreClient
 {
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -109,7 +109,7 @@ public sealed class HermesCore
     public void Log(string text)
     {
         Debug.WriteLine("app: " + text);
-        Post("log", new { text });
+        Post(CoreMethod.Log, new { text });
     }
 
     /// <summary>A request whose answer doesn't matter (failures are only logged by the core).</summary>

@@ -1,3 +1,4 @@
+using Hermes.Core;
 using Hermes.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -65,8 +66,8 @@ public sealed partial class ChatsView
         var fields = new List<TextBox>();
         var note = new TextBlock
         {
-            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            Style = AppResources.Caption,
+            Foreground = AppResources.SecondaryText,
             TextWrapping = TextWrapping.Wrap,
         };
         var content = new StackPanel { Spacing = 10, Width = 380 };
@@ -80,7 +81,7 @@ public sealed partial class ChatsView
                     Text = text,
                     Margin = new Thickness(12, 0, 0, 0),
                     TextTrimming = TextTrimming.CharacterEllipsis,
-                    Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                    Foreground = AppResources.SecondaryText,
                 });
             }
         }

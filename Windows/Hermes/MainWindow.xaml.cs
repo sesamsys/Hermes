@@ -25,7 +25,7 @@ public sealed partial class MainWindow : Window
         SystemBackdrop = new MicaBackdrop();
         App.WindowHandle = WinRT.Interop.WindowNative.GetWindowHandle(this);
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Hermes.ico"));
-        var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
+        var scale = NativeMethods.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
         // Where you left it, or a size that fits the screen, centered (not where Windows puts it).
         WindowPlacement.Restore(AppWindow, scale);
         AppWindow.Closing += (_, _) => WindowPlacement.Save(AppWindow);
@@ -67,7 +67,7 @@ public sealed partial class MainWindow : Window
             presenter.Restore();
         }
         Activate();
-        SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(this));
+        NativeMethods.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(this));
     }
 
     private void StartCore()
@@ -137,10 +137,4 @@ public sealed partial class MainWindow : Window
 
     private void Restart_Click(object sender, RoutedEventArgs e) => RestartCore();
 
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    private static extern uint GetDpiForWindow(nint hwnd);
-
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
-    private static extern bool SetForegroundWindow(nint hwnd);
 }

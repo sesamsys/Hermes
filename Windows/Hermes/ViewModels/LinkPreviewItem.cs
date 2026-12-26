@@ -47,7 +47,7 @@ public sealed class LinkPreviewItem : Observable
     public Visibility PictureVisibility => PictureHeight > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>The card is on screen: fetch what's missing (once).</summary>
-    public async void EnsureLoaded()
+    public async Task EnsureLoaded()
     {
         if (_loadStarted)
         {

@@ -20,7 +20,7 @@ public sealed class Notifier
     private const int MaxNotified = 2000;
 
     private readonly ChatStore _store;
-    private readonly HermesCore _core;
+    private readonly ICoreClient _core;
     private readonly DispatcherQueue _ui;
     private readonly DateTimeOffset _launched = DateTimeOffset.Now;
     private readonly HashSet<string> _notified = [];       // message IDs and reaction keys
@@ -28,14 +28,14 @@ public sealed class Notifier
     private readonly HashSet<string> _notifiedThreads = []; // chats with notifications up
     private bool _registered;
 
-    public Notifier(ChatStore store, HermesCore core, DispatcherQueue ui)
+    public Notifier(ChatStore store, ICoreClient core, DispatcherQueue ui)
     {
         _store = store;
         _core = core;
         _ui = ui;
         _store.MessageArrived += Handle;
         _store.ReactionArrived += Handle;
-        _store.CallSignal += Handle;
+        _store.CallSignal += call => Handle(call).Forget();
         _store.ConversationsChanged += ClearRead;
         _store.PropertyChanged += StoreChanged;
     }
@@ -91,7 +91,7 @@ public sealed class Notifier
         var sender = chat.Conversation.Participants.FirstOrDefault(p => p.Id == message.SenderId);
         var senderName = sender?.Name is { Length: > 0 } n ? n : chat.Name;
         var body = Body(message);
-        _ = Post(chat, senderName, sender?.AvatarUrl ?? chat.Conversation.AvatarUrl, body, message.Id);
+        Post(chat, senderName, sender?.AvatarUrl ?? chat.Conversation.AvatarUrl, body, message.Id).Forget();
     }
 
     private void Handle(ReactionEvent reaction)
@@ -110,8 +110,8 @@ public sealed class Notifier
         var body = quoted.Length == 0
             ? $"Reacted {reaction.Emoji} to your message"
             : $"Reacted {reaction.Emoji} to “{quoted}”";
-        _ = Post(chat, sender?.Name is { Length: > 0 } n ? n : chat.Name, sender?.AvatarUrl, body,
-            $"reaction-{reaction.MessageId}-{reaction.SenderId}");
+        Post(chat, sender?.Name is { Length: > 0 } n ? n : chat.Name, sender?.AvatarUrl, body,
+            $"reaction-{reaction.MessageId}-{reaction.SenderId}").Forget();
     }
 
     // MARK: - Incoming calls (CallManager and IncomingCallPanel on macOS)
@@ -125,7 +125,7 @@ public sealed class Notifier
     /// gone), with Open Messenger (it's answered in the browser) and Dismiss. Removed when the
     /// call stops ringing, or after 45 seconds.
     /// </summary>
-    private async void Handle(IncomingCallEvent call)
+    private async Task Handle(IncomingCallEvent call)
     {
         if (!call.IsRinging)
         {
@@ -349,22 +349,22 @@ public sealed class Notifier
                 var text = args.UserInput.TryGetValue("reply", out var typed) ? typed.Trim() : "";
                 if (text.Length > 0)
                 {
-                    _ = Reply(threadId, text);
+                    Reply(threadId, text).Forget();
                 }
                 break;
             case "markRead":
-                _ = WhenReady(() => _store.MarkRead(threadId));
+                WhenReady(() => _store.MarkRead(threadId)).Forget();
                 break;
             case "audioCall" or "videoCall":
                 StopRinging();
-                _ = _store.StartCall(threadId, video: action == "videoCall");
+                _store.StartCall(threadId, video: action == "videoCall").Forget();
                 break;
             case "dismissCall":
                 StopRinging();
                 break;
             default:
                 App.BringToFront();
-                _ = WhenReady(() => _store.RequestOpen(threadId));
+                WhenReady(() => _store.RequestOpen(threadId)).Forget();
                 break;
         }
     }

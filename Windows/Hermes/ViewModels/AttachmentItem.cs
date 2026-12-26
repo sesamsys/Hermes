@@ -70,7 +70,7 @@ public sealed class AttachmentItem : Observable
     /// <summary>The slider's end (1 while the length isn't known, so it can't be dragged yet).</summary>
     public double SliderMaximum => Duration > 0 ? Duration : 1;
     public bool CanSeek => Duration > 0;
-    public string PlayGlyph => _playing ? "\uE769" : "\uE768";
+    public string PlayGlyph => _playing ? Glyphs.Pause : Glyphs.Play;
     public string PlayLabel => _playing ? "Pause" : "Play";
     public Visibility VoiceLoadingVisibility => _voiceLoading ? Visibility.Visible : Visibility.Collapsed;
     public string SpeedText => VoicePlayer.Shared.SpeedText;
@@ -90,7 +90,7 @@ public sealed class AttachmentItem : Observable
     public Task<string?> VoiceFile() => _media.LocalFile(Message, Attachment);
 
     /// <summary>Its row is shown: the length, from the file (downloaded once).</summary>
-    public async void LoadDuration()
+    public async Task LoadDuration()
     {
         if (!IsVoice || _durationRequested || Duration > 0)
         {
@@ -156,7 +156,7 @@ public sealed class AttachmentItem : Observable
     public CornerRadius Corners => Attachment.Kind == AttachmentKind.Sticker ? new CornerRadius(0) : new CornerRadius(16);
     public Brush? Placeholder => Attachment.Kind == AttachmentKind.Sticker
         ? null
-        : (Brush)Application.Current.Resources["ControlFillColorSecondaryBrush"];
+        : AppResources.Brush("ControlFillColorSecondaryBrush");
 
     public ImageSource? Image { get => _image; private set => Set(ref _image, value); }
 
@@ -174,7 +174,7 @@ public sealed class AttachmentItem : Observable
     public Visibility SubtitleVisibility => Subtitle.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>Only when the row is shown (the list creates rows as you scroll).</summary>
-    public async void LoadPicture(double scale)
+    public async Task LoadPicture(double scale)
     {
         if (!IsPicture || _loadRequested)
         {
@@ -214,7 +214,7 @@ public sealed class AttachmentItem : Observable
         if (Image is null && _loadRequested && !_loading)
         {
             _loadRequested = false;
-            LoadPicture(_scale);
+            LoadPicture(_scale).Forget();
         }
     }
 
@@ -236,23 +236,23 @@ public sealed class AttachmentItem : Observable
         switch (attachment.Kind)
         {
             case AttachmentKind.Audio:
-                return ("\uE8D6", attachment.Filename is { Length: > 0 } a ? a : "Voice Message", "");
+                return (Glyphs.Audio, attachment.Filename is { Length: > 0 } a ? a : "Voice Message", "");
             case AttachmentKind.File:
-                return ("\uE8A5", attachment.Filename is { Length: > 0 } f ? f : "File", "");
+                return (Glyphs.Document, attachment.Filename is { Length: > 0 } f ? f : "File", "");
             case AttachmentKind.Link:
                 var host = Uri.TryCreate(attachment.Url, UriKind.Absolute, out var uri) ? uri.Host : "";
                 var title = attachment.Title is { Length: > 0 } t ? t : attachment.Url ?? "Link";
-                return ("\uE71B", title, attachment.Source is { Length: > 0 } source ? source : host);
+                return (Glyphs.Link, title, attachment.Source is { Length: > 0 } source ? source : host);
             case AttachmentKind.Call:
                 return Call(message, attachment);
             case AttachmentKind.Poll:
-                return ("\uE9D2", attachment.Poll?.Question is { Length: > 0 } q ? q : attachment.Title ?? "Poll", "Poll");
+                return (Glyphs.Poll, attachment.Poll?.Question is { Length: > 0 } q ? q : attachment.Title ?? "Poll", "Poll");
             case AttachmentKind.Location:
                 var place = attachment.Location;
                 var name = place?.Name is { Length: > 0 } n ? n : place?.Live == true ? "Live location" : "Location";
-                return ("\uE707", name, place?.Address ?? "");
+                return (Glyphs.MapPin, name, place?.Address ?? "");
             default:
-                return ("\uE723", Formatting.AttachmentLabel(attachment), "");
+                return (Glyphs.Attach, Formatting.AttachmentLabel(attachment), "");
         }
     }
 
@@ -264,7 +264,7 @@ public sealed class AttachmentItem : Observable
     {
         var call = attachment.Call;
         var video = call?.IsVideo == true;
-        var glyph = video ? "\uE714" : "\uE717";
+        var glyph = video ? Glyphs.Video : Glyphs.Phone;
         var kind = video ? "Video call" : "Audio call";
         return call?.Outcome switch
         {
@@ -281,8 +281,8 @@ public sealed class AttachmentItem : Observable
     /// <summary>Call Back (in the browser), on every call.</summary>
     public Visibility CallBackVisibility => IsCall ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>The pill's icon: red on a call you missed.</summary>
-    public Brush GlyphBrush => (Brush)Application.Current.Resources[
-        IsCall && Attachment.Call?.Outcome == "missed" && !Message.IsFromMe ? "SystemFillColorCriticalBrush" : "TextFillColorSecondaryBrush"];
+    public Brush GlyphBrush => AppResources.Brush(
+        IsCall && Attachment.Call?.Outcome == "missed" && !Message.IsFromMe ? "SystemFillColorCriticalBrush" : "TextFillColorSecondaryBrush");
 
     private static string CallDuration(CallInfo call)
     {

@@ -15,8 +15,8 @@ public sealed partial class MainWindow
 
     private void StartUpdates()
     {
-        Updater.UpdateFound += update => DispatcherQueue.TryEnqueue(() => _ = Offer(update));
-        _ = Updater.CheckPeriodically();
+        Updater.UpdateFound += update => DispatcherQueue.TryEnqueue(() => Offer(update).Forget());
+        Updater.CheckPeriodically().Forget();
     }
 
     /// <summary>Check for Updates…: says so when there's none, or why it can't.</summary>
@@ -93,7 +93,7 @@ public sealed partial class MainWindow
                 {
                     Text = "The update couldn't be installed: " + e.Message,
                     TextWrapping = TextWrapping.Wrap,
-                    Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCriticalBrush"],
+                    Foreground = AppResources.Brush("SystemFillColorCriticalBrush"),
                 });
                 dialog.IsPrimaryButtonEnabled = dialog.IsSecondaryButtonEnabled = true;
             }
