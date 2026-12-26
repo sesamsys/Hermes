@@ -212,11 +212,15 @@
                                 Visibility="{x:Bind LinkPreviewVisibility, Mode=OneWay}" HorizontalAlignment="Right" IsTabStop="False" />
                 <TextBlock Text="{x:Bind Reactions, Mode=OneWay}" Visibility="{x:Bind ReactionsVisibility, Mode=OneWay}" HorizontalAlignment="Right"
                            ToolTipService.ToolTip="{x:Bind ReactionsDetail, Mode=OneWay}" />
-                <TextBlock Text="{x:Bind Status, Mode=OneWay}" Visibility="{x:Bind StatusVisibility, Mode=OneWay}" HorizontalAlignment="Right"
-                           ToolTipService.ToolTip="{x:Bind EarlierVersions, Mode=OneWay}"
-                           Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <TextBlock Text="Sent" Visibility="{x:Bind SentVisibility, Mode=OneWay}" HorizontalAlignment="Right" Margin="0,0,4,0"
-                           Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <!-- "Sending…" and "Sent" in one place, so one crossfades into the other (Animations.FadeVisibility). -->
+                <Grid HorizontalAlignment="Right" Visibility="{x:Bind StatusRowVisibility, Mode=OneWay}">
+                    <TextBlock Text="{x:Bind StatusText, Mode=OneWay}" local:Animations.FadeVisibility="{x:Bind StatusVisibility, Mode=OneWay}"
+                               Visibility="Collapsed" HorizontalAlignment="Right" ToolTipService.ToolTip="{x:Bind EarlierVersions, Mode=OneWay}"
+                               Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Text="Sent" local:Animations.FadeVisibility="{x:Bind SentVisibility, Mode=OneWay}" Visibility="Collapsed"
+                               HorizontalAlignment="Right" Margin="0,0,4,0"
+                               Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </Grid>
                 <ContentControl ContentTemplate="{StaticResource ReadersTemplate}" Content="{x:Bind}" HorizontalAlignment="Right"
                                 IsTabStop="False" Visibility="{x:Bind ReadersVisibility, Mode=OneWay}" />
             </StackPanel>
@@ -249,8 +253,8 @@
                                 Visibility="{x:Bind LinkPreviewVisibility, Mode=OneWay}" HorizontalAlignment="Left" IsTabStop="False" />
                 <TextBlock Text="{x:Bind Reactions, Mode=OneWay}" Visibility="{x:Bind ReactionsVisibility, Mode=OneWay}" Margin="12,0,0,0"
                            ToolTipService.ToolTip="{x:Bind ReactionsDetail, Mode=OneWay}" />
-                <TextBlock Text="{x:Bind Status, Mode=OneWay}" Visibility="{x:Bind StatusVisibility, Mode=OneWay}" Margin="12,0,0,0"
-                           ToolTipService.ToolTip="{x:Bind EarlierVersions, Mode=OneWay}"
+                <TextBlock Text="{x:Bind StatusText, Mode=OneWay}" local:Animations.FadeVisibility="{x:Bind StatusVisibility, Mode=OneWay}"
+                           Visibility="Collapsed" Margin="12,0,0,0" ToolTipService.ToolTip="{x:Bind EarlierVersions, Mode=OneWay}"
                            Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
                 <ContentControl Grid.Row="1" ContentTemplate="{StaticResource ReadersTemplate}" Content="{x:Bind}"
@@ -262,9 +266,11 @@
         <!-- A poll's option (PollOptionBubble on macOS): filled where you voted, faint with a ring
              where you haven't; wider the more votes it has; its first voters' pictures. -->
         <DataTemplate x:Key="PollOptionTemplate" x:DataType="vm:PollOptionItem">
-            <Button Width="{x:Bind RowWidth, Mode=OneWay}" Height="40" Margin="0,0,0,4" Padding="0" CornerRadius="20"
+            <!-- Votes animate (PollBubblesView on macOS): the width grows or shrinks with a little
+                 overshoot, the fill, text and ring crossfade, a new choice fades in, a click pops. -->
+            <Button local:Animations.AnimatedWidth="{x:Bind RowWidth, Mode=OneWay}" Height="40" Margin="0,0,0,4" Padding="0" CornerRadius="20"
                     BorderThickness="0" Background="Transparent" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
-                    Click="PollOption_Click" ToolTipService.ToolTip="{x:Bind Detail, Mode=OneWay}"
+                    Click="PollOption_Click" Loaded="PollOption_Loaded" ToolTipService.ToolTip="{x:Bind Detail, Mode=OneWay}"
                     AutomationProperties.Name="{x:Bind Detail, Mode=OneWay}">
                 <Grid>
                     <Border CornerRadius="20" Background="{ThemeResource PollUnvotedBrush}" />
@@ -280,9 +286,17 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{x:Bind Text, Mode=OneWay}" FontWeight="Bold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                   Foreground="{ThemeResource PollAccentBrush}" Visibility="{x:Bind UnvotedVisibility, Mode=OneWay}" />
+                                   Foreground="{ThemeResource PollAccentBrush}" Opacity="{x:Bind UnvotedOpacity, Mode=OneWay}">
+                            <TextBlock.OpacityTransition>
+                                <ScalarTransition />
+                            </TextBlock.OpacityTransition>
+                        </TextBlock>
                         <TextBlock Text="{x:Bind Text, Mode=OneWay}" FontWeight="Bold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                   Foreground="White" Visibility="{x:Bind VotedVisibility, Mode=OneWay}" />
+                                   Foreground="White" Opacity="{x:Bind VotedOpacity, Mode=OneWay}">
+                            <TextBlock.OpacityTransition>
+                                <ScalarTransition />
+                            </TextBlock.OpacityTransition>
+                        </TextBlock>
                         <ItemsControl Grid.Column="1" ItemsSource="{x:Bind Voters, Mode=OneWay}" VerticalAlignment="Center" Margin="8,0,0,0"
                                       IsHitTestVisible="False">
                             <ItemsControl.ItemsPanel>
@@ -297,7 +311,11 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                         <Ellipse Grid.Column="2" Width="22" Height="22" Stroke="{ThemeResource PollAccentBrush}" StrokeThickness="2"
-                                 VerticalAlignment="Center" Visibility="{x:Bind UnvotedVisibility, Mode=OneWay}" />
+                                 VerticalAlignment="Center" Opacity="{x:Bind UnvotedOpacity, Mode=OneWay}">
+                            <Ellipse.OpacityTransition>
+                                <ScalarTransition />
+                            </Ellipse.OpacityTransition>
+                        </Ellipse>
                     </Grid>
                 </Grid>
             </Button>
@@ -686,6 +704,7 @@
             </ListView>
 
             <ListView x:Name="MessageList" Grid.Row="2" SelectionMode="None" IsItemClickEnabled="False" Padding="0,8"
+                      ContainerContentChanging="MessageList_ContainerContentChanging"
                       ItemsSource="{x:Bind Store.Messages}" ItemTemplateSelector="{StaticResource MessageSelector}"
                       ItemContainerStyle="{StaticResource MessageContainerStyle}"
                       Visibility="{x:Bind local:ChatsView.VisibleIfChat(Store.OpenChat, Store.IsSearching), Mode=OneWay}">

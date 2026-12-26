@@ -87,6 +87,8 @@ public sealed partial class ChatsView : UserControl
         {
             _themedChatId = Store.OpenChat?.Id;
             VoicePlayer.Shared.Stop();
+            _chatShown = System.Diagnostics.Stopwatch.StartNew();
+            _arriving.Clear();
         }
         ChatTheme.Set(Store.OpenChat?.Conversation, ActualTheme == ElementTheme.Dark);
         var variant = Store.OpenChat is null ? null : ChatTheme.Background;
@@ -234,6 +236,10 @@ public sealed partial class ChatsView : UserControl
             return;
         }
         var atEnd = e.NewStartingIndex == Store.Messages.Count - 1;
+        if (atEnd && IsArriving(item))
+        {
+            _arriving.Add(item);
+        }
         // At the bottom, the list keeps the newest message in view by itself (scrolling as well
         // jumped twice: a flicker). Scrolled up, your own message brings you down to it.
         if (atEnd && !_followEnd && item.IsFromMe)

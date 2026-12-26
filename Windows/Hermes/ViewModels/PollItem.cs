@@ -28,6 +28,7 @@ public sealed class PollItem : Observable
 {
     private PollInfo _latest;
     private int _votesSending;
+    private bool _applied;   // shown once: options added after this are new choices
     private string _question = "";
     private string _footer = "";
 
@@ -124,7 +125,8 @@ public sealed class PollItem : Observable
             var existing = Options.FirstOrDefault(o => o.Key == Key(options[i]));
             if (existing is null)
             {
-                Options.Insert(Math.Min(i, Options.Count), new PollOptionItem(this, options[i], share, Key(options[i])));
+                Options.Insert(Math.Min(i, Options.Count),
+                    new PollOptionItem(this, options[i], share, Key(options[i])) { IsNew = _applied });
             }
             else
             {
@@ -136,6 +138,7 @@ public sealed class PollItem : Observable
                 }
             }
         }
+        _applied = true;
         Question = poll.Question ?? "";
         Footer = poll.MoreCount > 0
             ? poll.MoreCount == 1 ? "1 more choice" : $"{poll.MoreCount} more choices"
@@ -199,6 +202,7 @@ public sealed class PollOptionItem : Observable
             if (Set(ref _voted, value))
             {
                 Changed(nameof(VotedOpacity));
+                Changed(nameof(UnvotedOpacity));
                 Changed(nameof(VotedVisibility));
                 Changed(nameof(UnvotedVisibility));
             }
@@ -207,6 +211,12 @@ public sealed class PollOptionItem : Observable
 
     /// <summary>The fill over the faint background, shown where you voted.</summary>
     public double VotedOpacity => Voted ? 1 : 0;
+
+    /// <summary>The accent text and the ring, where you haven't (crossfading with the fill).</summary>
+    public double UnvotedOpacity => Voted ? 0 : 1;
+
+    /// <summary>A choice added after the poll was shown: it fades in once, when it first shows.</summary>
+    public bool IsNew { get; set; }
     public Visibility VotedVisibility => Voted ? Visibility.Visible : Visibility.Collapsed;
     public Visibility UnvotedVisibility => Voted ? Visibility.Collapsed : Visibility.Visible;
 

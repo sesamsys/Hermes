@@ -21,7 +21,21 @@ public sealed partial class ChatsView
     {
         if ((sender as FrameworkElement)?.DataContext is PollOptionItem option)
         {
+            if (option.Owner.CanVote)
+            {
+                Animations.Pop((UIElement)sender);
+            }
             await Store.VotePoll(option.Owner, option);
+        }
+    }
+
+    /// <summary>A choice someone added fades in, the first time it shows.</summary>
+    private void PollOption_Loaded(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is PollOptionItem { IsNew: true } option)
+        {
+            option.IsNew = false;
+            Animations.FadeIn((UIElement)sender);
         }
     }
 

@@ -77,7 +77,33 @@ public sealed class MessageItem : Observable
     public Visibility LinkPreviewVisibility => LinkPreview is null ? Visibility.Collapsed : Visibility.Visible;
     /// <summary>The preview links to Maps: it shows the place, so the location pill doesn't.</summary>
     private bool _previewCoversLocation;
-    public string Status { get => _status; private set { if (Set(ref _status, value)) Changed(nameof(StatusVisibility)); } }
+    public string Status
+    {
+        get => _status;
+        private set
+        {
+            if (Set(ref _status, value))
+            {
+                if (value.Length > 0)
+                {
+                    StatusText = value;
+                }
+                Changed(nameof(StatusVisibility));
+                Changed(nameof(StatusRowVisibility));
+            }
+        }
+    }
+
+    /// <summary>The place for the status or "Sent" (so it takes no room under the message without either).</summary>
+    public Visibility StatusRowVisibility =>
+        Status.Length > 0 || SentVisibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>
+    /// The status shown: the last one there was, so a status going away ("Sending…" once it's
+    /// sent) fades out with its text rather than empty (Animations.FadeVisibility).
+    /// </summary>
+    public string StatusText { get => _statusText; private set => Set(ref _statusText, value); }
+    private string _statusText = "";
 
     /// <summary>"Edited"'s tooltip: the earlier versions, newest first (null when there are none).</summary>
     public string? EarlierVersions { get => _earlier; private set => Set(ref _earlier, value); }
@@ -115,7 +141,17 @@ public sealed class MessageItem : Observable
     public Visibility ReadersVisibility { get => _readersVisibility; private set => Set(ref _readersVisibility, value); }
     private Visibility _readersVisibility = Visibility.Collapsed;
     /// <summary>"Sent" under your last message until someone has seen it.</summary>
-    public Visibility SentVisibility { get => _sentVisibility; private set => Set(ref _sentVisibility, value); }
+    public Visibility SentVisibility
+    {
+        get => _sentVisibility;
+        private set
+        {
+            if (Set(ref _sentVisibility, value))
+            {
+                Changed(nameof(StatusRowVisibility));
+            }
+        }
+    }
     private Visibility _sentVisibility = Visibility.Collapsed;
 
     public void SetReaders(IReadOnlyList<Participant> readers, bool showSent)

@@ -175,6 +175,25 @@ public class OpenChatTests
         Assert.Equal("Anna, Bo are typing…", _store.TypingText);
     }
 
+    [Fact]
+    public async Task ASentMessageKeepsItsLastStatusTextToFadeOutWith()
+    {
+        await OpenChat(Chat("t1", 100));
+        var echo = Message("pending:1", 500, sender: "me");
+        echo.Status = "pending";
+        _core.Raise(CoreEvent.Message, echo);
+        var item = Assert.Single(_store.Messages);
+        Assert.Equal("Sending…", item.Status);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, item.StatusRowVisibility);
+
+        _core.Raise(CoreEvent.PendingResolved, new PendingResolvedEvent { ThreadId = "t1", PendingId = "pending:1", MessageId = "m1" });
+
+        // No longer sending, but the caption fading out still reads "Sending…".
+        Assert.Equal("", item.Status);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, item.StatusVisibility);
+        Assert.Equal("Sending…", item.StatusText);
+    }
+
     /// <summary>An encrypted chat with its backup unlocked, opened with its newest page (m3, m4).</summary>
     private async Task OpenEncryptedChat()
     {

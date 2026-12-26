@@ -115,7 +115,7 @@ dotnet publish -c Release        # a folder to copy: bin\x64\Release\…\publish
 | `Views/SignInView.xaml` | The three sign-in steps (`LoginWindowController`), with **Add to Edge** / **How to add it** for the extension (`Core/SignInSupport.cs`) |
 | `Views/MediaViewer.xaml` | The chat's pictures and videos over the window (`MediaViewer.swift`) |
 | `Views/ChatsView.xaml` | Chat list, search, New Chat, the chat, the PIN dialog (`ConversationListViewController`, `NewChatViewController`, `ChatViewController`) |
-| `Views/ChatsView.*.cs`, `Views/PeoplePickerDialog.cs` | `ChatsView`'s code-behind is one partial class: `.xaml.cs` (list, chat, composing, search), `.MessageMenu`, `.ChatMenu`, `.People` (members flyout actions), `.Pins` (pinned messages flyout actions), `.Polls`, `.Mentions`. `PeoplePickerDialog` is the New Chat / Add Members picker. The members and pinned messages flyouts are in `ChatsView.xaml` (attached to their buttons, with `MemberTemplate` and `PinnedTemplate`), filled from `MembersFlyoutModel` and `PinsFlyoutModel` when the button is clicked; the two context menus (message, chat) stay in code because their items depend on the message or chat |
+| `Views/ChatsView.*.cs`, `Views/PeoplePickerDialog.cs` | `ChatsView`'s code-behind is one partial class: `.xaml.cs` (list, chat, composing, search), `.MessageMenu`, `.ChatMenu`, `.People` (members flyout actions), `.Pins` (pinned messages flyout actions), `.Polls`, `.Mentions`, `.Voice` (recording), `.ComposeLink`, `.QuickReaction`, `.Arrival` (new messages zoom in). `Views/Animations.cs` has the chat's animations. `PeoplePickerDialog` is the New Chat / Add Members picker. The members and pinned messages flyouts are in `ChatsView.xaml` (attached to their buttons, with `MemberTemplate` and `PinnedTemplate`), filled from `MembersFlyoutModel` and `PinsFlyoutModel` when the button is clicked; the two context menus (message, chat) stay in code because their items depend on the message or chat |
 | `Core/Glyphs.cs`, `Core/AppResources.cs` | Icon code points by name; theme brushes and styles by key. Use these instead of `"\uE…"` literals and `Application.Current.Resources[…]` |
 
 What it does:
@@ -247,6 +247,23 @@ What it does:
   (`LSAddPollOption`) doesn't always come live (seen with open write); when a newer card
   counts more options than are stored (the three it lists plus "N more options"), the core
   fetches the poll again (`poll_point_query`, `queryPoll` in `polls.go`; shared with macOS).
+- **Animations** (`Views/Animations.cs`; `ViewHelpers` and `ChatViewController+Animations` on
+  macOS, with the Mac's spring, stiffness 300 and mass 1):
+  - A **new message** zooms in from half its size, fading in over 0.18 s (`ChatsView.Arrival.cs`):
+    one added at the end, less than two minutes old, in a chat open for over 1.5 s, not while
+    Find in Chat shows matches (so opening a chat, Refresh and Load Earlier Messages don't).
+    It starts when the list makes its row (`ContainerContentChanging`); the list's own add
+    transition still runs around it.
+  - **Statuses** fade (0.35 s): "Sending…" and "Sent" share one place and crossfade; "Edited"
+    fades in (`Animations.FadeVisibility` instead of `Visibility`; `MessageItem.StatusText`
+    keeps the last status so one going away fades out with its text). A row being made, or reused
+    by the list for another message, shows its state at once: changes within 100 ms of a row
+    getting its message don't animate.
+  - **Polls**: an option's width grows or shrinks over 0.35 s with a little overshoot
+    (`Animations.AnimatedWidth`, a storyboard with `BackEase`; WinUI's key splines can't
+    overshoot like the Mac's curve); the fill, the text and the ring crossfade; a choice added
+    later fades in when it first shows; a click pops (a spring from 94%). The ring now keeps its
+    place when you've voted (it fades rather than being removed), as on macOS.
 - **Attachments** (`Core/MediaService.cs`, `ViewModels/AttachmentItem.cs`): photos, GIFs,
   stickers and video previews in the chat; files, calls, polls and places as pills.
   - **Calls** happen in the browser, as on macOS (`CallManager`): Hermes can't make or take
@@ -381,8 +398,9 @@ start and release it. A click still opens the viewer.
   is registered, and the PIN restores the chats). Nothing is sent to Facebook: the browser
   stays signed in there. If the core isn't running, it says so and nothing is deleted.
 
-Not in it yet: a waveform for voice messages, the poll animations, read pictures flying to
-their new message, chats in their own windows, multiple accounts.
+Not in it yet: a waveform for voice messages; of the Mac's chat animations, read pictures
+flying to their new message, rows gliding to a new place and the typing bubble turning into
+the message; chats in their own windows, multiple accounts.
 
 ### Testing it
 
