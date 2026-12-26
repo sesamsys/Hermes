@@ -11,7 +11,7 @@
     <!-- The Windows releases' own version (windows-v… on GitHub): the last release's, so dev
          builds show it too. Windows/release.ps1 writes each new one here. Which macOS release
          each is based on is in its notes (Windows/releases). -->
-    <Version>0.1.1</Version>
+    <Version>0.1.2</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\Hermes.ico</ApplicationIcon>
     <UseWinUI>true</UseWinUI>
