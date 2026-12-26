@@ -3,12 +3,16 @@ using Hermes.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 
 namespace Hermes.Views;
 
 public sealed partial class ChatsView
 {
     // MARK: - Group members (MembersViewController on macOS)
+
+    /// <summary>The members flyout's content (MembersFlyout in ChatsView.xaml).</summary>
+    public MembersFlyoutModel Members { get; } = new();
 
     /// <summary>
     /// The group's members (you last). Clicking someone opens your chat with them; right-click:
@@ -20,79 +24,50 @@ public sealed partial class ChatsView
         {
             return;
         }
-        var members = Store.Members();
-        var flyout = new Flyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
-        var panel = new StackPanel { Width = 320, Spacing = 6 };
-        panel.Children.Add(new TextBlock
-        {
-            Text = chat.Name,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-        });
-        panel.Children.Add(new TextBlock
-        {
-            Text = members.Count == 1 ? "1 person" : $"{members.Count} people",
-            Style = AppResources.Caption,
-            Foreground = AppResources.SecondaryText,
-        });
-        var list = new ListView { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true, MaxHeight = 420 };
-        foreach (var person in members)
-        {
-            var you = Store.IsYou(person);
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Padding = new Thickness(0, 4, 0, 4), Tag = person };
-            row.Children.Add(new PersonPicture
-            {
-                Width = 32,
-                Height = 32,
-                DisplayName = person.Name,
-                ProfilePicture = Uri.TryCreate(person.AvatarUrl, UriKind.Absolute, out var picture)
-                    ? new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(picture) { DecodePixelWidth = 64 }
-                    : null,
-            });
-            row.Children.Add(new TextBlock
-            {
-                Text = you ? $"{person.Name} (you)" : person.Name,
-                VerticalAlignment = VerticalAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-            });
-            if (!you)
-            {
-                var menu = new MenuFlyout();
-                var message = new MenuFlyoutItem { Text = "Message", Icon = new FontIcon { Glyph = Glyphs.Message } };
-                message.Click += (_, _) =>
-                {
-                    flyout.Hide();
-                    MessagePerson(person).Forget();
-                };
-                var profile = new MenuFlyoutItem { Text = "View Profile", Icon = new FontIcon { Glyph = Glyphs.Contact } };
-                profile.Click += (_, _) => MediaService.OpenLink("https://www.facebook.com/" + Uri.EscapeDataString(person.Id)).Forget();
-                menu.Items.Add(message);
-                menu.Items.Add(profile);
-                row.ContextFlyout = menu;
-                ToolTipService.SetToolTip(row, "Message " + person.Name);
-            }
-            list.Items.Add(row);
-        }
-        list.ItemClick += (_, args) =>
-        {
-            if (args.ClickedItem is FrameworkElement { Tag: Participant person } && !Store.IsYou(person))
-            {
-                flyout.Hide();
-                MessagePerson(person).Forget();
-            }
-        };
-        panel.Children.Add(list);
-        var add = new Button { Content = "Add Members…", HorizontalAlignment = HorizontalAlignment.Stretch };
-        add.Click += (_, _) =>
-        {
-            flyout.Hide();
-            DispatcherQueue.TryEnqueue(() => AddMembers().Forget());
-        };
-        panel.Children.Add(add);
-        flyout.Content = panel;
-        flyout.ShowAt(MembersButton);
+        Members.Show(chat.Name, Store.Members(), Store.IsYou);
+        FlyoutBase.ShowAttachedFlyout(MembersButton);
     }
 
+    private void Member_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is MemberItem { IsYou: false } member)
+        {
+            FlyoutBase.GetAttachedFlyout(MembersButton)?.Hide();
+            MessagePerson(member.Person).Forget();
+        }
+    }
+
+    /// <summary>You have no menu on your own row.</summary>
+    private void Member_ContextRequested(UIElement sender, ContextRequestedEventArgs args)
+    {
+        if ((sender as FrameworkElement)?.DataContext is MemberItem { IsYou: true })
+        {
+            args.Handled = true;
+        }
+    }
+
+    private void MemberMessage_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is MemberItem member)
+        {
+            FlyoutBase.GetAttachedFlyout(MembersButton)?.Hide();
+            MessagePerson(member.Person).Forget();
+        }
+    }
+
+    private void MemberProfile_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is MemberItem member)
+        {
+            MediaService.OpenLink("https://www.facebook.com/" + Uri.EscapeDataString(member.Person.Id)).Forget();
+        }
+    }
+
+    private void AddMembers_Click(object sender, RoutedEventArgs e)
+    {
+        FlyoutBase.GetAttachedFlyout(MembersButton)?.Hide();
+        DispatcherQueue.TryEnqueue(() => AddMembers().Forget());
+    }
     /// <summary>Your 1:1 chat with them (created if there's none yet).</summary>
     private async Task MessagePerson(Participant person)
     {

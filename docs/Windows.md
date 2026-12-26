@@ -115,7 +115,7 @@ dotnet publish -c Release        # a folder to copy: bin\x64\Release\…\publish
 | `Views/SignInView.xaml` | The three sign-in steps (`LoginWindowController`), with **Add to Edge** / **How to add it** for the extension (`Core/SignInSupport.cs`) |
 | `Views/MediaViewer.xaml` | The chat's pictures and videos over the window (`MediaViewer.swift`) |
 | `Views/ChatsView.xaml` | Chat list, search, New Chat, the chat, the PIN dialog (`ConversationListViewController`, `NewChatViewController`, `ChatViewController`) |
-| `Views/ChatsView.*.cs`, `Views/PeoplePickerDialog.cs` | `ChatsView`'s code-behind is one partial class: `.xaml.cs` (list, chat, composing, search), `.MessageMenu`, `.ChatMenu`, `.People` (members), `.Pins`, `.Polls`, `.Mentions`. `PeoplePickerDialog` is the New Chat / Add Members picker |
+| `Views/ChatsView.*.cs`, `Views/PeoplePickerDialog.cs` | `ChatsView`'s code-behind is one partial class: `.xaml.cs` (list, chat, composing, search), `.MessageMenu`, `.ChatMenu`, `.People` (members flyout actions), `.Pins` (pinned messages flyout actions), `.Polls`, `.Mentions`. `PeoplePickerDialog` is the New Chat / Add Members picker. The members and pinned messages flyouts are in `ChatsView.xaml` (attached to their buttons, with `MemberTemplate` and `PinnedTemplate`), filled from `MembersFlyoutModel` and `PinsFlyoutModel` when the button is clicked; the two context menus (message, chat) stay in code because their items depend on the message or chat |
 | `Core/Glyphs.cs`, `Core/AppResources.cs` | Icon code points by name; theme brushes and styles by key. Use these instead of `"\uE…"` literals and `Application.Current.Resources[…]` |
 
 What it does:

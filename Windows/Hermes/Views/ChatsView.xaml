@@ -310,6 +310,49 @@
             </StackPanel>
         </DataTemplate>
 
+        <DataTemplate x:Key="MemberTemplate" x:DataType="vm:MemberItem">
+            <StackPanel Orientation="Horizontal" Spacing="10" Padding="0,4" ToolTipService.ToolTip="{x:Bind Tooltip}"
+                        ContextRequested="Member_ContextRequested">
+                <StackPanel.ContextFlyout>
+                    <MenuFlyout>
+                        <MenuFlyoutItem Text="Message" Tag="{x:Bind}" Click="MemberMessage_Click">
+                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8BD;" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem Text="View Profile" Tag="{x:Bind}" Click="MemberProfile_Click">
+                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE77B;" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                    </MenuFlyout>
+                </StackPanel.ContextFlyout>
+                <PersonPicture Width="32" Height="32" DisplayName="{x:Bind DisplayName}" ProfilePicture="{x:Bind Avatar}" />
+                <TextBlock Text="{x:Bind Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+        </DataTemplate>
+
+        <DataTemplate x:Key="PinnedTemplate" x:DataType="vm:PinnedItem">
+            <StackPanel Padding="0,6" Spacing="2">
+                <StackPanel.ContextFlyout>
+                    <MenuFlyout>
+                        <MenuFlyoutItem Text="Reveal in the Chat" Tag="{x:Bind}" Click="PinReveal_Click">
+                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8A7;" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem Text="Unpin" Tag="{x:Bind}" Click="PinUnpin_Click">
+                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE77A;" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                    </MenuFlyout>
+                </StackPanel.ContextFlyout>
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{x:Bind Sender}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="1" Text="{x:Bind Time}" Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </Grid>
+                <TextBlock Text="{x:Bind Body}" MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+        </DataTemplate>
         <local:MessageTemplateSelector x:Key="MessageSelector"
             Outgoing="{StaticResource OutgoingTemplate}"
             Incoming="{StaticResource IncomingTemplate}"
@@ -519,11 +562,35 @@
                                 ToolTipService.ToolTip="Members" AutomationProperties.Name="Members"
                                 Visibility="{x:Bind Store.OpenChatIsGroup, Mode=OneWay}">
                             <FontIcon Glyph="&#xE716;" FontSize="16" />
+                            <FlyoutBase.AttachedFlyout>
+                                <Flyout Placement="BottomEdgeAlignedRight">
+                                    <StackPanel Width="320" Spacing="6">
+                                        <TextBlock Text="{x:Bind Members.Title, Mode=OneWay}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{x:Bind Members.CountText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <ListView ItemsSource="{x:Bind Members.Items}" ItemTemplate="{StaticResource MemberTemplate}"
+                                                  SelectionMode="None" IsItemClickEnabled="True" MaxHeight="420" ItemClick="Member_ItemClick" />
+                                        <Button Content="Add Members…" HorizontalAlignment="Stretch" Click="AddMembers_Click" />
+                                    </StackPanel>
+                                </Flyout>
+                            </FlyoutBase.AttachedFlyout>
                         </Button>
                         <Button x:Name="PinnedButton" Click="Pinned_Click" Background="Transparent" BorderThickness="0"
                                 ToolTipService.ToolTip="Pinned Messages" AutomationProperties.Name="Pinned Messages"
                                 Visibility="{x:Bind Store.OpenChatHasPins, Mode=OneWay}">
                             <FontIcon Glyph="&#xE718;" FontSize="16" />
+                            <FlyoutBase.AttachedFlyout>
+                                <Flyout Placement="BottomEdgeAlignedRight">
+                                    <StackPanel Width="340" Spacing="6">
+                                        <TextBlock Text="Pinned Messages" FontWeight="SemiBold" />
+                                        <TextBlock Text="No pinned messages" Visibility="{x:Bind Pins.EmptyVisibility, Mode=OneWay}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <ListView ItemsSource="{x:Bind Pins.Items}" ItemTemplate="{StaticResource PinnedTemplate}"
+                                                  Visibility="{x:Bind Pins.ListVisibility, Mode=OneWay}"
+                                                  SelectionMode="None" IsItemClickEnabled="True" MaxHeight="420" ItemClick="Pinned_ItemClick" />
+                                    </StackPanel>
+                                </Flyout>
+                            </FlyoutBase.AttachedFlyout>
                         </Button>
                         <Button Click="FindInChat_Click" Background="Transparent" BorderThickness="0"
                                 ToolTipService.ToolTip="Find in Chat (Ctrl+Shift+F)" AutomationProperties.Name="Find in Chat"
