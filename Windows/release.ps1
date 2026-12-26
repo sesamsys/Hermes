@@ -51,9 +51,27 @@ foreach ($tool in 'dotnet', 'vpk') {
 $token = $null
 if (-not $NoUpload) {
     if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw 'The GitHub CLI is needed to upload: winget install GitHub.cli' }
-    $token = (gh auth token 2>$null)
+    # gh may warn on stderr (e.g. that the token expires soon), which 'Stop' would make fatal.
+    $token = & { $ErrorActionPreference = 'Continue'; gh auth token 2>$null }
+    $token = "$token".Trim()
     if (-not $token) { throw 'Sign in to GitHub first: gh auth login' }
 }
+# Hermes.csproj keeps the last release's version, so dev builds show it too. A new release
+# writes it there first; that change goes into the release's commit, with the notes.
+$csproj = Join-Path $project 'Hermes.csproj'
+$csprojText = [IO.File]::ReadAllText($csproj)
+$versionTag = [regex]::Match($csprojText, '<Version>([^<]*)</Version>')
+if (-not $versionTag.Success) { throw "Hermes.csproj has no <Version>." }
+if ($versionTag.Groups[1].Value -ne $Version) {
+    $hasBom = [IO.File]::ReadAllBytes($csproj)[0] -eq 0xEF
+    $csprojText = $csprojText.Remove($versionTag.Index, $versionTag.Length).Insert($versionTag.Index, "<Version>$Version</Version>")
+    [IO.File]::WriteAllText($csproj, $csprojText, (New-Object Text.UTF8Encoding $hasBom))
+    Write-Host "Hermes.csproj's version is now $Version (it was $($versionTag.Groups[1].Value))."
+    if (-not $NoUpload) {
+        throw "Commit Hermes.csproj with the notes, push (git push origin windows-port), then run this again."
+    }
+}
+
 if (git -C $root status --porcelain) {
     Write-Warning 'There are uncommitted changes: the release is built from them as they are.'
 }

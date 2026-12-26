@@ -506,7 +506,9 @@ for Mac 2.0.1.").
   the version. Only an installed Hermes updates: a build folder's says so.
 - **Making a release:** write `Windows/releases/<version>.md` (the notes: "Based on Hermes for
   Mac …", then `## What's new` and `## Fixes`, user-facing, as on macOS; the update dialog shows
-  them), then `.\Windows\release.ps1 -Version <version>`. It publishes the app (Release, x64,
+  them), then `.\Windows\release.ps1 -Version <version>`. The first run writes the version into
+  `Hermes.csproj` (which keeps the last release's, so dev builds show it) and stops: commit it
+  with the notes, push, and run it again. It publishes the app (Release, x64,
   self-contained, with `hermesd.exe` and `hermes-signin.exe`; `-p:Version` sets the version),
   downloads the previous release for the delta, packs it (`vpk pack`) and uploads a **draft**
   release (`vpk upload github`, with `gh auth token`); publish it on GitHub after a look, or pass
