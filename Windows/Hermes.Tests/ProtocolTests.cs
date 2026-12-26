@@ -37,6 +37,16 @@ public class ProtocolTests
         Assert.Equal(3, conversation.UnreadCount);
         Assert.Equal("Anna", Assert.Single(conversation.Participants).Name);
         Assert.Null(conversation.RequestList);
+        Assert.Null(conversation.QuickEmoji);
+    }
+
+    [Fact]
+    public void AChatsQuickReactionDecodes()
+    {
+        // apiThread.QuickEmoji; left out for the default like.
+        const string json = """{"id":"t1","quickEmoji":"🔥"}""";
+
+        Assert.Equal("🔥", HermesCore.Decode<Conversation>(JsonDocument.Parse(json).RootElement)!.QuickEmoji);
     }
 
     [Fact]

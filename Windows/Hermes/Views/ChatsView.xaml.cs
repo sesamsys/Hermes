@@ -35,7 +35,11 @@ public sealed partial class ChatsView : UserControl
         Store = store;
         InitializeComponent();
         Store.Messages.CollectionChanged += MessagesChanged;
-        Staged.CollectionChanged += (_, _) => StagedList.Visibility = Staged.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Staged.CollectionChanged += (_, _) =>
+        {
+            StagedList.Visibility = Staged.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            UpdateSendButton();
+        };
         // A click on a notification.
         Store.OpenRequested += chat =>
         {
@@ -96,6 +100,8 @@ public sealed partial class ChatsView : UserControl
             _ => new LinearGradientBrush { GradientStops = ChatTheme.Stops(colors), StartPoint = new(0.5, 0), EndPoint = new(0.5, 1) },
         };
         ShowBackdropPicture(variant).Forget();
+        // The quick reaction and its color follow the chat and its theme.
+        UpdateSendButton();
     }
 
     /// <summary>The theme's picture, once it's on disk; the same one doesn't blink when the chat updates.</summary>
@@ -472,7 +478,18 @@ public sealed partial class ChatsView : UserControl
         }
     }
 
-    private void Send_Click(object sender, RoutedEventArgs e) => Send().Forget();
+    private void Send_Click(object sender, RoutedEventArgs e)
+    {
+        if (_sendButtonSends)
+        {
+            Send().Forget();
+        }
+        else
+        {
+            SendQuickReaction();
+        }
+        Compose.Focus(FocusState.Programmatic);
+    }
 
     private async Task Send()
     {
@@ -799,6 +816,7 @@ public sealed partial class ChatsView : UserControl
         TrackTags();
         UpdateMentions();
         ScheduleComposeLink().Forget();
+        UpdateSendButton();
         // Editing a sent message isn't typing a new one.
         if (Store.Editing is not null)
         {

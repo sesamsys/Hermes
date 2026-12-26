@@ -801,6 +801,9 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <Grid x:Name="ComposeRow" ColumnSpacing="8">
+                    <Grid.KeyboardAccelerators>
+                        <KeyboardAccelerator Modifiers="Control" Key="L" Invoked="SendQuickReaction_Invoked" />
+                    </Grid.KeyboardAccelerators>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
@@ -817,8 +820,10 @@
                             ToolTipService.ToolTip="Record a voice message" AutomationProperties.Name="Record a Voice Message">
                         <FontIcon Glyph="&#xE720;" FontSize="16" />
                     </Button>
-                    <Button Grid.Column="3" Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Bottom" CornerRadius="16"
-                            Click="Send_Click" ToolTipService.ToolTip="Send (Enter)">
+                    <!-- Send while there's something to send, else the chat's quick reaction (a like
+                         in the theme's color by default), as on macOS; Ctrl+L sends that anytime. -->
+                    <Button x:Name="SendButton" Grid.Column="3" Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Bottom" CornerRadius="16"
+                            Click="Send_Click" ToolTipService.ToolTip="Send (Enter)" AutomationProperties.Name="Send">
                         <FontIcon Glyph="&#xE724;" FontSize="16" />
                     </Button>
                 </Grid>

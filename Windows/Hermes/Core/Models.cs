@@ -53,6 +53,8 @@ public sealed class Conversation
     [JsonPropertyName("bubbleColorsDark")] public List<string>? BubbleColorsDark { get; set; }
     /// <summary>The theme's background and incoming bubbles (null for themes without any).</summary>
     [JsonPropertyName("theme")] public ChatThemeInfo? Theme { get; set; }
+    /// <summary>The chat's own quick reaction (the button by the message field); null for the default like.</summary>
+    [JsonPropertyName("quickEmoji")] public string? QuickEmoji { get; set; }
 }
 
 /// <summary>What a chat theme shows besides your bubbles, per appearance (apiTheme).</summary>

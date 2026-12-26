@@ -327,6 +327,10 @@ and Loaded/Unloaded play and pause it. A click still opens the viewer.
   card above the message field shows the link's preview, picked as the sent message's will be
   (`LinkPreviews.SourceFor`), after a 0.6 s pause in typing so half-typed links aren't
   fetched. × hides it for that link. It goes when the link does; the message is sent as typed.
+- **The quick reaction** (`Views/ChatsView.QuickReaction.cs`; ComposeView's action button on
+  macOS): with nothing to send, the send button is the chat's own quick reaction
+  (`quickEmoji`), or a like in the theme's color (its last one); clicking sends it, and
+  **Ctrl+L** sends it anytime, keeping what's typed.
 - **A message's menu** (right-click, double-click, Shift+F10): the tapbacks in two rows, as
   on macOS (`ReactionMenuView`; a plain `Flyout`: a `CommandBarFlyout` keeps an empty label
   row under its buttons): Messenger's six, then the five you used last outside those, topped
@@ -369,8 +373,8 @@ and Loaded/Unloaded play and pause it. A click still opens the viewer.
   is registered, and the PIN restores the chats). Nothing is sent to Facebook: the browser
   stays signed in there. If the core isn't running, it says so and nothing is deleted.
 
-Not in it yet: a waveform for voice messages, the poll animations, the chat's quick reaction button (in the theme's color on macOS), read pictures flying to their new message, chats in
-their own windows, multiple accounts.
+Not in it yet: a waveform for voice messages, the poll animations, read pictures flying to
+their new message, chats in their own windows, multiple accounts.
 
 ### Testing it
 
