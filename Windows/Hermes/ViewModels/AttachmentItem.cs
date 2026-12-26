@@ -1,6 +1,8 @@
 using Hermes.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
+using Windows.Media.Core;
+using Windows.Media.Playback;
 
 namespace Hermes.ViewModels;
 
@@ -160,9 +162,55 @@ public sealed class AttachmentItem : Observable
 
     public ImageSource? Image { get => _image; private set => Set(ref _image, value); }
 
-    /// <summary>A play button on videos, and on GIFs that turn out to be videos (shown by clicking).</summary>
-    public Visibility PlayVisibility =>
-        Attachment.Kind == AttachmentKind.Video || _isVideoFile ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>A play button on videos (GIFs that are videos play in the chat instead).</summary>
+    public Visibility PlayVisibility => Attachment.Kind == AttachmentKind.Video ? Visibility.Visible : Visibility.Collapsed;
+
+    // MARK: GIFs that are videos (LoopingVideoView on macOS)
+
+    private MediaPlayer? _loop;
+    private bool _onScreen;
+
+    /// <summary>
+    /// Plays a GIF that Messenger sent as an MP4 (most are): muted and looping, in the bubble,
+    /// only while its row is on screen (<see cref="SetOnScreen"/>). Null for other attachments.
+    /// </summary>
+    public MediaPlayer? LoopPlayer { get => _loop; private set { if (Set(ref _loop, value)) Changed(nameof(LoopVisibility)); } }
+
+    public Visibility LoopVisibility => LoopPlayer is null ? Visibility.Collapsed : Visibility.Visible;
+
+    /// <summary>Its row was shown or hidden (scrolled away, reused for another, the chat closed).</summary>
+    public void SetOnScreen(bool onScreen)
+    {
+        _onScreen = onScreen;
+        if (_loop is null)
+        {
+            return;
+        }
+        if (onScreen)
+        {
+            _loop.Play();
+        }
+        else
+        {
+            _loop.Pause();
+        }
+    }
+
+    private void StartLoop(string path)
+    {
+        _isVideoFile = true;
+        LoopPlayer = new MediaPlayer
+        {
+            IsLoopingEnabled = true,
+            IsMuted = true,
+            AutoPlay = false,
+            Source = MediaSource.CreateFromUri(new Uri(path)),
+        };
+        if (_onScreen)
+        {
+            LoopPlayer.Play();
+        }
+    }
 
     /// <summary>Has a file to save or show in Explorer (not links, calls, polls or places).</summary>
     public Visibility FileVisibility => Attachment.Kind is AttachmentKind.Image or AttachmentKind.Gif or AttachmentKind.Sticker
@@ -190,11 +238,10 @@ public sealed class AttachmentItem : Observable
             // E_UNEXPECTED (0xc000027b) when layout is re-entered, so start after this pass.
             await Task.Yield();
             Image ??= await _media.Picture(Message, Attachment, (int)Math.Ceiling(DisplayWidth * Math.Max(1, scale)));
-            if (Image is null && Attachment.Kind == AttachmentKind.Gif &&
+            if (Image is null && Attachment.Kind == AttachmentKind.Gif && !_isVideoFile &&
                 await _media.LocalFile(Message, Attachment) is { } path && MediaService.IsVideoFile(path))
             {
-                _isVideoFile = true;
-                Changed(nameof(PlayVisibility));
+                StartLoop(path);
             }
         }
         finally

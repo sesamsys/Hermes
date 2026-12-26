@@ -42,11 +42,14 @@
         <DataTemplate x:Key="AttachmentTemplate" x:DataType="vm:AttachmentItem">
             <!-- Right-click goes to the message's menu (reactions too), which adds Open, Save As… and Show in Folder. -->
             <Grid Background="Transparent" Tapped="Attachment_Tapped" DataContextChanged="Attachment_DataContextChanged"
-                  ToolTipService.ToolTip="{x:Bind Title}">
+                  Loaded="Attachment_Loaded" Unloaded="Attachment_Unloaded" ToolTipService.ToolTip="{x:Bind Title}">
                 <Border Visibility="{x:Bind PictureVisibility}" Width="{x:Bind DisplayWidth}" Height="{x:Bind DisplayHeight}"
                         CornerRadius="{x:Bind Corners}" Background="{x:Bind Placeholder}">
                     <Grid>
                         <Image Source="{x:Bind Image, Mode=OneWay}" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <!-- A GIF sent as a video: muted and looping, while on screen. -->
+                        <MediaPlayerPresenter MediaPlayer="{x:Bind LoopPlayer, Mode=OneWay}" Visibility="{x:Bind LoopVisibility, Mode=OneWay}"
+                                              Stretch="UniformToFill" IsHitTestVisible="False" />
                         <FontIcon Glyph="&#xE768;" FontSize="32" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"
                                   Visibility="{x:Bind PlayVisibility, Mode=OneWay}" />
                     </Grid>

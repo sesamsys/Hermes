@@ -689,15 +689,34 @@ public sealed partial class ChatsView : UserControl
 
     // MARK: - Attachments
 
+    /// <summary>
+    /// What each attachment's row shows now: the list reuses rows as you scroll, so a GIF stops
+    /// when its row is given to another attachment, or leaves the screen (SetOnScreen).
+    /// </summary>
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<FrameworkElement, AttachmentItem> _shownAttachments = new();
+
     private void Attachment_DataContextChanged(FrameworkElement sender, DataContextChangedEventArgs args)
     {
+        if (_shownAttachments.TryGetValue(sender, out var previous) && previous != args.NewValue)
+        {
+            previous.SetOnScreen(false);
+            _shownAttachments.Remove(sender);
+        }
         // Pictures load once their message is shown.
         if (args.NewValue is AttachmentItem item)
         {
+            _shownAttachments.AddOrUpdate(sender, item);
+            item.SetOnScreen(sender.IsLoaded);
             item.LoadPicture(sender.XamlRoot?.RasterizationScale ?? 1.5).Forget();
             item.LoadDuration().Forget();
         }
     }
+
+    private void Attachment_Loaded(object sender, RoutedEventArgs e) =>
+        ((sender as FrameworkElement)?.DataContext as AttachmentItem)?.SetOnScreen(true);
+
+    private void Attachment_Unloaded(object sender, RoutedEventArgs e) =>
+        ((sender as FrameworkElement)?.DataContext as AttachmentItem)?.SetOnScreen(false);
 
     // MARK: - Voice messages (VoicePlayer)
 

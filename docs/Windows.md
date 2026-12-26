@@ -317,7 +317,11 @@ What it does:
     message, every other file in its own, then the text (`OutgoingMedia.cs` copies each into
     `outgoing\`, and turns HEIC, TIFF and BMP into JPEG).
 
-GIF files animate in the chat (WinUI's `BitmapImage` plays them).
+GIF files animate in the chat (WinUI's `BitmapImage` plays them). GIFs Messenger sends as
+MP4s (most are; `LoopingVideoView` on macOS) play in the bubble too, muted and looping
+(`AttachmentItem.LoopPlayer`, a `MediaPlayerPresenter`), only while their row is on screen:
+the list reuses rows, so `Attachment_DataContextChanged` pauses the one a row showed before,
+and Loaded/Unloaded play and pause it. A click still opens the viewer.
 
 - **A message's menu** (right-click, double-click, Shift+F10): the six tapbacks as a row
   (a plain `Flyout`: a `CommandBarFlyout` keeps an empty label row under its buttons; yours is
@@ -357,8 +361,7 @@ GIF files animate in the chat (WinUI's `BitmapImage` plays them).
   is registered, and the PIN restores the chats). Nothing is sent to Facebook: the browser
   stays signed in there. If the core isn't running, it says so and nothing is deleted.
 
-Not in it yet: playing GIFs that Messenger sends as MP4 videos in the chat itself (a play
-button; they play in the viewer), a waveform for voice messages, a preview card for a
+Not in it yet: a waveform for voice messages, a preview card for a
 link being typed (macOS shows one in the message field), recent reactions in the menu, the poll animations, the chat's quick reaction button (in the theme's color on macOS), read pictures flying to their new message, chats in
 their own windows, multiple accounts.
 
