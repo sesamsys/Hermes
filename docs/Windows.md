@@ -268,6 +268,21 @@ What it does:
     MP4/AAC, encrypted chats' usually Opus in Ogg (Windows' `MSOpusDecoder` and the Web Media
     Extensions' Ogg support). One Windows can't play says so; right-click › Open opens it in
     another app.
+  - **Recording voice messages** (the microphone next to Send; `Core/VoiceRecorder.cs`,
+    `Views/ChatsView.Voice.cs`; not on macOS yet): the message field becomes a bar with the
+    time while recording; **Stop** (or Esc) keeps it to listen to (play/pause, its progress
+    and "0:02 / 0:07") before **Send**; Send while recording sends it at once. Only **Delete**
+    (the trash) discards it, or opening another chat (it's for the chat it was recorded in);
+    Esc doesn't, once it's stopped. A voice message playing in the chat stops when recording or
+    listening starts. Windows' `MediaCapture` records the default
+    microphone into `outgoing\<slot>\Voice message.m4a`: AAC, mono, 64 kbps, the format
+    mautrix-meta sends Messenger's voice messages in, so it's sent as it is. `messages.sendMedia`
+    with `voice: {durationMs}` sends it as a voice message (Messenger's player, not a file):
+    a voice clip upload (`voice_clip`) in regular chats, an `AudioMessage` with `PTT` and its
+    seconds in encrypted ones (`markVoice`, `e2eeMediaContent` in `LibHermes/send.go`).
+    Under a second isn't kept; logging out discards it too. No waveform is
+    sent (it's optional in both kinds of chat) and none is shown while recording. If Windows doesn't let
+    desktop apps use the microphone, it says where to turn that on.
   - **Link previews** (`Core/LinkPreviews.cs`, `ViewModels/LinkPreviewItem.cs`;
     `LinkPreviews.swift` and `LinkCardView` on macOS): a card under the message's text with
     the picture (tall ones cropped), title, a second line and the site; a click opens the link.
@@ -343,7 +358,7 @@ GIF files animate in the chat (WinUI's `BitmapImage` plays them).
   stays signed in there. If the core isn't running, it says so and nothing is deleted.
 
 Not in it yet: playing GIFs that Messenger sends as MP4 videos in the chat itself (a play
-button; they play in the viewer), recording voice messages, a preview card for a
+button; they play in the viewer), a waveform for voice messages, a preview card for a
 link being typed (macOS shows one in the message field), recent reactions in the menu, the poll animations, the chat's quick reaction button (in the theme's color on macOS), read pictures flying to their new message, chats in
 their own windows, multiple accounts.
 

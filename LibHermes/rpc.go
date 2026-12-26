@@ -118,7 +118,7 @@ func (c *Core) prepareSend(req rpcRequest) (sendFunc, error) {
 	if len(paths) == 0 && p.Path != "" {
 		paths = []string{p.Path}
 	}
-	return c.prepareMedia(p.ThreadID, paths)
+	return c.prepareMedia(p.ThreadID, paths, p.Voice)
 }
 
 // requestParams are every request's parameters; each request uses the ones it needs.
@@ -134,6 +134,7 @@ type requestParams struct {
 	Emoji        string             `json:"emoji"`
 	Path         string             `json:"path"`
 	Paths        []string           `json:"paths"`
+	Voice        *apiVoice          `json:"voice"`
 	IsTyping     bool               `json:"isTyping"`
 	Enabled      bool               `json:"enabled"`
 	Pinned       bool               `json:"pinned"`

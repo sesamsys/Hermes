@@ -272,7 +272,34 @@ func (c *Core) storeSentE2EE(t *threadRow, out outgoing, row *messageRow, resp w
 type mediaFile struct {
 	path, filename, mimeType, kind string
 	data                           []byte
-	width, height                  int // pixels, for images
+	width, height                  int       // pixels, for images
+	voice                          *apiVoice // a recorded voice message, not an audio file
+}
+
+// apiVoice marks messages.sendMedia's file as a voice message recorded in the app: Messenger
+// shows it with its player, like one recorded in its own apps, rather than as a file.
+type apiVoice struct {
+	DurationMs int `json:"durationMs"`
+}
+
+// markVoice makes the one audio file a voice message.
+func markVoice(files []*mediaFile, voice *apiVoice) error {
+	if voice == nil {
+		return nil
+	}
+	// Recorded as .m4a (AAC), which Messenger's voice messages are: audio/mp4, whatever this
+	// system's MIME table calls it (Windows' registry may say audio/x-m4a).
+	if len(files) == 1 && strings.EqualFold(filepath.Ext(files[0].path), ".m4a") {
+		files[0].mimeType, files[0].kind = "audio/mp4", kindAudio
+	}
+	if len(files) != 1 || files[0].kind != kindAudio {
+		return errors.New("a voice message is one audio file")
+	}
+	if voice.DurationMs <= 0 {
+		return errors.New("a voice message needs its length")
+	}
+	files[0].voice = voice
+	return nil
 }
 
 func readMediaFile(path string) (*mediaFile, error) {
@@ -317,7 +344,7 @@ func kindForMime(mimeType string) string {
 
 // prepareMedia shows files as one pending message (several photos and videos are one album)
 // and returns what sends them.
-func (c *Core) prepareMedia(threadID string, paths []string) (sendFunc, error) {
+func (c *Core) prepareMedia(threadID string, paths []string, voice *apiVoice) (sendFunc, error) {
 	if len(paths) == 0 {
 		return nil, errors.New("no files to send")
 	}
@@ -332,6 +359,9 @@ func (c *Core) prepareMedia(threadID string, paths []string) (sendFunc, error) {
 			return nil, err
 		}
 		files = append(files, f)
+	}
+	if err := markVoice(files, voice); err != nil {
+		return nil, err
 	}
 	out := newOutgoing()
 	attachments := make([]apiAttachment, len(files))
@@ -356,7 +386,7 @@ func (c *Core) sendFBMedia(ctx context.Context, t *threadRow, out outgoing, file
 	ids := make([]int64, 0, len(files))
 	for _, f := range files {
 		resp, err := cli.GetHTTP().SendMercuryUploadRequest(ctx, c.fbThreadKey(t.ID), &httpclient.MercuryUploadMedia{
-			Filename: f.filename, MimeType: f.mimeType, MediaData: f.data,
+			Filename: f.filename, MimeType: f.mimeType, MediaData: f.data, IsVoiceClip: f.voice != nil,
 		})
 		if err != nil {
 			return c.failPending(t.ID, out.pendingID, fmt.Errorf("upload failed: %w", err))
@@ -443,6 +473,11 @@ func (c *Core) uploadE2EEMedia(ctx context.Context, e2ee *whatsmeow.Client, f *m
 	case kindVideo, kindGIF:
 		// Messenger wants GIFs sent as (looping) videos.
 		mediaType = whatsmeow.MediaVideo
+	case kindAudio:
+		// An audio file stays a document; a recorded one is a voice message.
+		if f.voice != nil {
+			mediaType = whatsmeow.MediaAudio
+		}
 	}
 	uploaded, err := e2ee.Upload(ctx, f.data, mediaType)
 	if err != nil {
@@ -464,6 +499,9 @@ func (c *Core) uploadE2EEMedia(ctx context.Context, e2ee *whatsmeow.Client, f *m
 
 // e2eeMediaContent is the message content for an uploaded file.
 func e2eeMediaContent(f *mediaFile, mediaType whatsmeow.MediaType, uploaded whatsmeow.UploadResponse) (*waConsumerApplication.ConsumerApplication_Content, error) {
+	if mediaType == whatsmeow.MediaAudio && f.voice == nil {
+		return nil, errors.New("only voice messages are sent as audio")
+	}
 	thumbW, thumbH := clampTo400(f.width, f.height)
 	transport := &waMediaTransport.WAMediaTransport{
 		Integral: &waMediaTransport.WAMediaTransport_Integral{
@@ -505,6 +543,14 @@ func e2eeMediaContent(f *mediaFile, mediaType whatsmeow.MediaType, uploaded what
 			},
 		})
 		content.Content = &waConsumerApplication.ConsumerApplication_Content_VideoMessage{VideoMessage: msg}
+	case whatsmeow.MediaAudio:
+		// PTT ("push to talk") is what makes it a voice message, as mautrix-meta sends them.
+		msg := &waConsumerApplication.ConsumerApplication_AudioMessage{PTT: proto.Bool(true)}
+		err = msg.Set(&waMediaTransport.AudioTransport{
+			Integral:  &waMediaTransport.AudioTransport_Integral{Transport: transport},
+			Ancillary: &waMediaTransport.AudioTransport_Ancillary{Seconds: proto.Uint32(voiceSeconds(f.voice.DurationMs))},
+		})
+		content.Content = &waConsumerApplication.ConsumerApplication_Content_AudioMessage{AudioMessage: msg}
 	default:
 		msg := &waConsumerApplication.ConsumerApplication_DocumentMessage{FileName: proto.String(f.filename)}
 		err = msg.Set(&waMediaTransport.DocumentTransport{
@@ -514,6 +560,11 @@ func e2eeMediaContent(f *mediaFile, mediaType whatsmeow.MediaType, uploaded what
 		content.Content = &waConsumerApplication.ConsumerApplication_Content_DocumentMessage{DocumentMessage: msg}
 	}
 	return content, err
+}
+
+// voiceSeconds is a voice message's length in whole seconds, rounded up (a short one isn't 0:00).
+func voiceSeconds(durationMs int) uint32 {
+	return uint32(max((durationMs+999)/1000, 1))
 }
 
 // clampTo400 fits the size into 400×400 (the thumbnail size Messenger expects).

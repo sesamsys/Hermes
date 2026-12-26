@@ -209,6 +209,29 @@ public class ChatListTests
     }
 
     [Fact]
+    public async Task AVoiceMessageIsSentAsOneFileWithItsLength()
+    {
+        await _store.SendVoice("t1", @"C:\out\1\Voice message.m4a", TimeSpan.FromMilliseconds(4200));
+
+        var (method, parameters) = Assert.Single(_core.Requests);
+        Assert.Equal(CoreMethod.MessagesSendMedia, method);
+        using var json = System.Text.Json.JsonDocument.Parse(parameters);
+        Assert.Equal("t1", json.RootElement.GetProperty("threadID").GetString());
+        Assert.Equal(@"C:\out\1\Voice message.m4a", Assert.Single(json.RootElement.GetProperty("paths").EnumerateArray()).GetString());
+        Assert.Equal(4200, json.RootElement.GetProperty("voice").GetProperty("durationMs").GetInt32());
+    }
+
+    [Fact]
+    public async Task AVoiceMessageTheCoreRefusedShowsAnError()
+    {
+        _core.Fail(CoreMethod.MessagesSendMedia, "a voice message is one audio file");
+
+        await _store.SendVoice("t1", "x.m4a", TimeSpan.FromSeconds(3));
+
+        Assert.Contains("voice message", _store.Error);
+    }
+
+    [Fact]
     public async Task SendToReportsWhetherTheCoreTookIt()
     {
         Assert.True(await _store.SendTo("t1", "hi"));

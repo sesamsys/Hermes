@@ -766,10 +766,11 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <Grid ColumnSpacing="8">
+                <Grid x:Name="ComposeRow" ColumnSpacing="8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <Button VerticalAlignment="Bottom" CornerRadius="16" Click="Plus_Click"
@@ -778,8 +779,70 @@
                     </Button>
                     <TextBox x:Name="Compose" Grid.Column="1" PlaceholderText="Message" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="160"
                              CornerRadius="16" PreviewKeyDown="Compose_PreviewKeyDown" TextChanged="Compose_TextChanged" Paste="Compose_Paste" />
-                    <Button Grid.Column="2" Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Bottom" CornerRadius="16"
+                    <Button x:Name="RecordButton" Grid.Column="2" VerticalAlignment="Bottom" CornerRadius="16" Click="Record_Click"
+                            ToolTipService.ToolTip="Record a voice message" AutomationProperties.Name="Record a Voice Message">
+                        <FontIcon Glyph="&#xE720;" FontSize="16" />
+                    </Button>
+                    <Button Grid.Column="3" Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Bottom" CornerRadius="16"
                             Click="Send_Click" ToolTipService.ToolTip="Send (Enter)">
+                        <FontIcon Glyph="&#xE724;" FontSize="16" />
+                    </Button>
+                </Grid>
+                <!-- A voice message, in place of the message field: recording (Stop or Esc stops it),
+                     then recorded, to listen to before sending. Only Delete discards it. -->
+                <Grid x:Name="RecordingRow" ColumnSpacing="8" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Button CornerRadius="16" Click="DeleteRecording_Click"
+                            ToolTipService.ToolTip="Delete" AutomationProperties.Name="Delete Voice Message">
+                        <FontIcon Glyph="&#xE74D;" FontSize="16" />
+                    </Button>
+                    <Border Grid.Column="1" CornerRadius="16" Padding="6,0,14,0" MinHeight="32"
+                            Background="{ThemeResource LayerFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1">
+                        <Grid>
+                            <!-- Recording. -->
+                            <Grid x:Name="RecordingPanel" ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Button Click="StopRecording_Click" Padding="6" Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
+                                        ToolTipService.ToolTip="Stop (Esc)" AutomationProperties.Name="Stop Recording">
+                                    <Button.KeyboardAccelerators>
+                                        <KeyboardAccelerator Key="Escape" />
+                                    </Button.KeyboardAccelerators>
+                                    <FontIcon Glyph="&#xE71A;" FontSize="14" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                                </Button>
+                                <Ellipse x:Name="RecordingDot" Grid.Column="1" Width="10" Height="10" VerticalAlignment="Center"
+                                         Fill="{ThemeResource SystemFillColorCriticalBrush}" />
+                                <TextBlock Grid.Column="2" Text="Recording…" VerticalAlignment="Center"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock x:Name="RecordingTime" Grid.Column="3" Text="0:00" VerticalAlignment="Center" />
+                            </Grid>
+                            <!-- Recorded: listen to it before sending. -->
+                            <Grid x:Name="ReviewPanel" ColumnSpacing="10" Visibility="Collapsed">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Button Click="PlayRecording_Click" Padding="6" Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
+                                        ToolTipService.ToolTip="Play" AutomationProperties.Name="Play Voice Message">
+                                    <FontIcon x:Name="ReviewGlyph" Glyph="&#xE768;" FontSize="14" />
+                                </Button>
+                                <ProgressBar x:Name="ReviewProgress" Grid.Column="1" Minimum="0" Maximum="1" Value="0" VerticalAlignment="Center" />
+                                <TextBlock x:Name="ReviewTime" Grid.Column="2" Text="0:00" VerticalAlignment="Center" />
+                            </Grid>
+                        </Grid>
+                    </Border>
+                    <Button Grid.Column="2" Style="{StaticResource AccentButtonStyle}" CornerRadius="16" Click="SendRecording_Click"
+                            ToolTipService.ToolTip="Send the voice message" AutomationProperties.Name="Send Voice Message">
                         <FontIcon Glyph="&#xE724;" FontSize="16" />
                     </Button>
                 </Grid>

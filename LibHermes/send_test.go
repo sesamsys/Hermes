@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 
+	"go.mau.fi/whatsmeow"
+
 	"go.mau.fi/mautrix-meta/pkg/messagix/socket"
 	"go.mau.fi/mautrix-meta/pkg/messagix/table"
 )
@@ -60,6 +62,69 @@ func TestFacebookSendMentionsRejectsInvalidEveryone(t *testing.T) {
 				t.Errorf("invalid @everyone gave local mentions %+v and wire data %+v", got, data)
 			}
 		})
+	}
+}
+
+func TestMarkVoice(t *testing.T) {
+	audio := func() *mediaFile { return &mediaFile{kind: kindAudio, mimeType: "audio/mp4"} }
+	voice := &apiVoice{DurationMs: 4200}
+
+	files := []*mediaFile{audio()}
+	if err := markVoice(files, voice); err != nil || files[0].voice != voice {
+		t.Fatalf("one recorded audio file: err %v, voice %v", err, files[0].voice)
+	}
+	if err := markVoice([]*mediaFile{audio()}, nil); err != nil {
+		t.Fatalf("no voice: %v", err)
+	}
+	for name, bad := range map[string][]*mediaFile{
+		"two files": {audio(), audio()},
+		"a picture": {{kind: kindImage, mimeType: "image/jpeg"}},
+	} {
+		if err := markVoice(bad, voice); err == nil {
+			t.Errorf("%s was accepted as a voice message", name)
+		}
+	}
+	if err := markVoice([]*mediaFile{audio()}, &apiVoice{}); err == nil {
+		t.Error("a voice message without its length was accepted")
+	}
+	recorded := []*mediaFile{{path: `C:\x\Voice message.M4A`, kind: kindFile, mimeType: "audio/x-m4a"}}
+	if err := markVoice(recorded, voice); err != nil || recorded[0].mimeType != "audio/mp4" {
+		t.Errorf("a recorded .m4a: err %v, mimetype %q (want audio/mp4)", err, recorded[0].mimeType)
+	}
+}
+
+func TestVoiceMessageContent(t *testing.T) {
+	f := &mediaFile{kind: kindAudio, mimeType: "audio/mp4", filename: "voice.m4a", data: []byte{1, 2, 3}, voice: &apiVoice{DurationMs: 4200}}
+	content, err := e2eeMediaContent(f, whatsmeow.MediaAudio, whatsmeow.UploadResponse{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	audio := content.GetAudioMessage()
+	if audio == nil || !audio.GetPTT() {
+		t.Fatalf("not a voice message: %+v", content)
+	}
+	transport, err := audio.Decode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := transport.GetAncillary().GetSeconds(); got != 5 {
+		t.Errorf("seconds = %d, want 5 (4.2 s rounded up)", got)
+	}
+	if got := transport.GetIntegral().GetTransport().GetAncillary().GetMimetype(); got != "audio/mp4" {
+		t.Errorf("mimetype = %q", got)
+	}
+
+	f.voice = nil
+	if _, err := e2eeMediaContent(f, whatsmeow.MediaAudio, whatsmeow.UploadResponse{}); err == nil {
+		t.Error("an audio file that isn't a voice message was sent as audio")
+	}
+}
+
+func TestVoiceSeconds(t *testing.T) {
+	for ms, want := range map[int]uint32{300: 1, 1000: 1, 1001: 2, 59_500: 60} {
+		if got := voiceSeconds(ms); got != want {
+			t.Errorf("voiceSeconds(%d) = %d, want %d", ms, got, want)
+		}
 	}
 }
 

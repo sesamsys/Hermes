@@ -215,6 +215,25 @@ public sealed partial class ChatStore
         }
     }
 
+    /// <summary>
+    /// Sends a recorded voice message (VoiceRecorder's .m4a) to the chat it was recorded in:
+    /// the core sends it as a voice message, shown with Messenger's player.
+    /// </summary>
+    public async Task SendVoice(string threadId, string path, TimeSpan length)
+    {
+        try
+        {
+            await _core.Call(CoreMethod.MessagesSendMedia,
+                new { threadID = threadId, paths = new[] { path }, voice = new { durationMs = (int)length.TotalMilliseconds } });
+            _core.Log($"Windows: sent a voice message ({length.TotalSeconds:0} s) in {threadId}");
+        }
+        catch (CoreException e)
+        {
+            _core.Log($"Windows: sending a voice message in {threadId} failed: {e.Message}");
+            Error = "Couldn't send the voice message: " + e.Message;
+        }
+    }
+
     /// <summary>Opens an attachment (a click on it); problems are shown in the chat.</summary>
     public async Task OpenAttachment(AttachmentItem attachment)
     {

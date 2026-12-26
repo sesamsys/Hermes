@@ -62,6 +62,7 @@ public sealed partial class ChatsView : UserControl
         };
         // The open chat's theme follows the chat and the appearance.
         Store.OpenChatUpdated += ApplyTheme;
+        Store.OpenChatUpdated += CancelRecordingIfAnotherChat;
         ActualThemeChanged += (_, _) => ApplyTheme();
         ApplyTheme();
     }

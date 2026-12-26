@@ -37,6 +37,9 @@ public static class OutgoingMedia
         return slot;
     }
 
+    /// <summary>Where a voice message is recorded (VoiceRecorder), in its own folder like the other files sent.</summary>
+    public static string NewVoicePath() => Path.Combine(NewSlot(), "Voice message.m4a");
+
     /// <summary>The copy to send: converted to JPEG if Messenger can't show the picture as it is.</summary>
     public static async Task<string> Prepare(string path)
     {
