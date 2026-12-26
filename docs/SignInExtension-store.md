@@ -39,8 +39,12 @@ Store. See [Windows.md](Windows.md#store-extension) for the steps around it.
   are turned off).
 - **Logo:** `Windows/SignInExtension/store-logo.png`, 300×300, scaled from the macOS app icon
   (`docs/images/icon.png`). It isn't part of the extension's zip. Chrome uses the extension's
-  128×128 `icon.png` and wants at least one 1280×800 or 640×400 screenshot.
-- **Screenshots:** Hermes's sign-in screen next to the browser's Facebook sign-in tab.
+  128×128 `icon.png`.
+- **Screenshots:** optional on Edge (640×480 or 1280×800); Chrome wants at least one (1280×800
+  or 640×400). `Windows/SignInExtension/store-screenshot.png` is Hermes's sign-in screen at
+  1280×800. To take one without signing out, start a build with `APPDATA` set to an empty
+  folder: hermesd keeps its data in `%APPDATA%\Hermes`, so it starts signed out (the app's own
+  settings, like `windows-window.json`, still use the real folder).
 - **Visibility:** Public. (Hidden keeps it off search but installable from its link, which
   is all Hermes needs.)
 
