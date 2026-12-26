@@ -32,7 +32,7 @@ const (
 	// EdgeStoreExtensionID and ChromeStoreExtensionID are the IDs each store gives
 	// the published extension (a store upload has no key, so it gets a new ID).
 	// Empty until it's published there.
-	EdgeStoreExtensionID   = ""
+	EdgeStoreExtensionID   = "chgncbfopagfponeiabkdgimgpgmdhno"
 	ChromeStoreExtensionID = ""
 )
 

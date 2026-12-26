@@ -22,7 +22,7 @@ $extensionID = 'ohdljkialpkkopjfgjoimoobhnmofpmp'    # browsersignin.ExtensionID
 # browsersignin.ExtensionIDs: the unpacked extension and each store's (empty until published).
 $extensionIDs = @(
     $extensionID
-    ''    # browsersignin.EdgeStoreExtensionID
+    'chgncbfopagfponeiabkdgimgpgmdhno'    # browsersignin.EdgeStoreExtensionID
     ''    # browsersignin.ChromeStoreExtensionID
 ) | Where-Object { $_ }
 $installDir  = Join-Path $env:LOCALAPPDATA 'Hermes\SignIn'

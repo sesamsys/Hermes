@@ -409,9 +409,14 @@ The unpacked extension's ID, `ohdljkialpkkopjfgjoimoobhnmofpmp`, comes from the 
 in its manifest, so it's the same wherever it's loaded unpacked. There's no private key in the
 repository (unpacked loading doesn't need one). A store upload has no `key`, and each store
 gives the extension its own ID. The host's manifest allows every ID in
-`browsersignin.ExtensionIDs` (the unpacked one, `EdgeStoreExtensionID` and
-`ChromeStoreExtensionID`, the store ones empty until published), and the host checks the
-caller against them again. The same IDs are in `Core/SignInHost.cs` and `install-signin.ps1`.
+`browsersignin.ExtensionIDs`, and the host checks the caller against them again:
+
+- the unpacked one;
+- `EdgeStoreExtensionID`, `chgncbfopagfponeiabkdgimgpgmdhno` (Edge Add-ons, Store ID
+  `0RDCKDKPHF3T`; Partner Center shows it as the CRX ID);
+- `ChromeStoreExtensionID`, empty until it's published there.
+
+The same IDs are in `Core/SignInHost.cs` and `install-signin.ps1`.
 
 ### Store extension
 
@@ -518,6 +523,6 @@ for Mac 2.0.1.").
 | Live updates in regular chats (delayed) | Meta turned on "open write" (gkx 9575) for most accounts on 2026-12-22. New messages in some unencrypted chats then come only as a database 1 transaction that bumps the sequence ID (`LSUpsertSequenceId`, with `LSDisableSyncForSyncGroup` for group 10), and the message itself arrived only at the next reconnect. This isn't Windows-specific: `main` has the same mautrix-meta. mautrix-meta from 2026-12-23 resnapshots the mailbox after such a bump (upstream #764, #814, #847), and LibHermes now uses it. `Configs successfully setup!` logs `messenger_open_write`. Such messages now arrive 3 to 33 s late: messagix waits 3 s after the bump and resnapshots at most every 30 s. Tested on 2026-12-25: a message sent at 08:27:03 arrived at 08:27:35. The web client reads these chats live from database 237 ("open ignition"); upstream #859 (still open) adds that. |
 | Key storage | `device.json`, `e2ee.db` and the session rely on the profile folder's ACL. Consider an explicit owner-only ACL or DPAPI. |
 | Code signing | The installer and app aren't signed: SmartScreen warns on the first install (More info › Run anyway). Signing (e.g. Azure Trusted Signing) can be added to `release.ps1` later (`vpk pack --signParams`/`--azureTrustedSignFile`) without other changes. |
-| The sign-in extension in the stores | Packing, the listing, the privacy policy, the allowed IDs and the **Add to Edge** button are ready ([Store extension](#store-extension)). Left: publishing it in Edge Add-ons, then putting its ID in and releasing; the Chrome Web Store later. Until then it's loaded unpacked. |
+| The sign-in extension in the stores | Submitted to Edge Add-ons; its ID is in, and the next release registers it ([Store extension](#store-extension)). **Add to Edge** works once Microsoft publishes it. The Chrome Web Store later. |
 | Firefox sign-in | A Firefox build of the extension and its host registration. |
 | Mac-only extras | Shortcuts, Siri, Spotlight, the widget, the Share extension, Contacts, Quick Look: drop or replace later. |

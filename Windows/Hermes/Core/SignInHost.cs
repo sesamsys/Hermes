@@ -14,7 +14,7 @@ public static class SignInHost
     private const string HostName = "hermes.signin";                     // browsersignin.HostName
     // browsersignin.ExtensionIDs: the unpacked extension and each store's (empty until published).
     public const string UnpackedExtensionId = "ohdljkialpkkopjfgjoimoobhnmofpmp"; // browsersignin.ExtensionID
-    public const string EdgeStoreExtensionId = "";                                // browsersignin.EdgeStoreExtensionID
+    public const string EdgeStoreExtensionId = "chgncbfopagfponeiabkdgimgpgmdhno"; // browsersignin.EdgeStoreExtensionID
     public const string ChromeStoreExtensionId = "";                              // browsersignin.ChromeStoreExtensionID
 
     private static readonly string[] ExtensionIds =
