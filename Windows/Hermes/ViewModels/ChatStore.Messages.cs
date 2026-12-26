@@ -7,7 +7,7 @@ public sealed partial class ChatStore
     // MARK: - Reacting and replying
 
     /// <summary>The standard reactions, as in Messenger (ReactionChoices.standard on macOS).</summary>
-    public static readonly string[] StandardReactions = ["❤️", "😆", "😮", "😢", "😠", "👍"];
+    public static IReadOnlyList<string> StandardReactions => ReactionChoices.Standard;
 
     /// <summary>Reacts with the emoji; choosing your current reaction again removes it.</summary>
     public async Task React(MessageItem message, string emoji)

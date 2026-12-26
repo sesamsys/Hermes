@@ -61,8 +61,8 @@ public sealed partial class ChatsView
     }
 
     /// <summary>
-    /// The tapbacks as a row (your current one checked; choosing it again removes it), then
-    /// Reply, Copy and Other Reaction… (singleMessageMenu on macOS).
+    /// The tapbacks in two rows (your current one checked; choosing it again removes it; the
+    /// smiley picks any other), then Reply, Copy and the rest (singleMessageMenu on macOS).
     /// </summary>
     /// <param name="attachment">The picture or file right-clicked: Open, Save As… and Show in Folder are added for it.</param>
     private Flyout MessageMenu(MessageItem message, AttachmentItem? attachment)
@@ -70,35 +70,55 @@ public sealed partial class ChatsView
         var flyout = new Flyout { Placement = FlyoutPlacementMode.TopEdgeAlignedLeft };
         var canAct = message.CanAct;
 
-        // The tapbacks: one row of emoji (a command bar would keep a second row for labels).
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+        // The tapbacks, two rows as on macOS: Messenger's six, then your recent ones and the
+        // smiley for any other (ReactionMenuView). Your current one is checked.
         var mine = message.ReactionOf(Store.Account?.Id);
-        foreach (var emoji in ChatStore.StandardReactions)
+        var recents = ReactionChoices.Recents;
+        ToggleButton ReactionButton(UIElement content, bool isMine, string name, Action pick)
         {
             var button = new ToggleButton
             {
-                Content = new TextBlock { Text = emoji, FontFamily = new FontFamily("Segoe UI Emoji"), FontSize = 20 },
-                IsChecked = emoji == mine,
+                Content = content,
+                IsChecked = isMine,
                 Width = 44,
                 Height = 44,
                 Padding = new Thickness(0),
                 CornerRadius = new CornerRadius(22),
                 BorderThickness = new Thickness(0),
             };
-            if (emoji != mine)
+            if (!isMine)
             {
                 button.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
             }
-            var name = emoji == mine ? "Remove your reaction" : "React " + emoji;
             ToolTipService.SetToolTip(button, name);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, name);
             button.Click += (_, _) =>
             {
                 flyout.Hide();
-                Store.React(message, emoji).Forget();
+                pick();
             };
-            row.Children.Add(button);
+            return button;
         }
+        StackPanel ReactionRow(IEnumerable<string> emoji)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+            foreach (var e in emoji)
+            {
+                row.Children.Add(ReactionButton(
+                    new TextBlock { Text = e, FontFamily = new FontFamily("Segoe UI Emoji"), FontSize = 20 },
+                    e == mine, e == mine ? "Remove your reaction" : "React " + e,
+                    () =>
+                    {
+                        ReactionChoices.NoteUsed(e);
+                        Store.React(message, e).Forget();
+                    }));
+            }
+            return row;
+        }
+        var standardRow = ReactionRow(ChatStore.StandardReactions);
+        var recentRow = ReactionRow(recents);
+        recentRow.Children.Add(ReactionButton(new FontIcon { Glyph = Glyphs.Emoji, FontSize = 18 }, false, "Other Reaction…",
+            () => DispatcherQueue.TryEnqueue(() => PickOtherReaction(message).Forget())));
 
         var items = new StackPanel { Spacing = 0 };
         void Add(string glyph, string title, Action action)
@@ -156,8 +176,8 @@ public sealed partial class ChatsView
                     Clipboard.SetContent(package);
                 });
             }
-            Add(Glyphs.Emoji, "Other Reaction…", () => DispatcherQueue.TryEnqueue(() => PickOtherReaction(message).Forget()));
-            if (mine is { Length: > 0 } custom && !ChatStore.StandardReactions.Contains(custom))
+            // One not in either row (set elsewhere): removed from here.
+            if (mine is { Length: > 0 } custom && !ChatStore.StandardReactions.Contains(custom) && !recents.Contains(custom))
             {
                 Add(Glyphs.Cancel, $"Remove Reaction {custom}", () => Store.React(message, custom).Forget());
             }
@@ -177,7 +197,8 @@ public sealed partial class ChatsView
         // Reactions only for messages on Messenger (not ones still sending, failed or unsent).
         if (canAct)
         {
-            panel.Children.Add(row);
+            panel.Children.Add(standardRow);
+            panel.Children.Add(recentRow);
             panel.Children.Add(new Border
             {
                 Height = 1,
@@ -213,6 +234,7 @@ public sealed partial class ChatsView
         dialog.Opened += (_, _) => box.Focus(FocusState.Programmatic);
         if (await dialog.ShowAsync() == ContentDialogResult.Primary && FirstEmoji(box.Text) is { } emoji)
         {
+            ReactionChoices.NoteUsed(emoji);
             await Store.React(message, emoji);
         }
     }
